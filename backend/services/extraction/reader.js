@@ -93,6 +93,33 @@ const image = (b) =>
     .normalise()
     .png()
     .toBuffer();
+let ocrWorker, idle, queue = Promise.resolve();
+const stopOcr = async () => {
+  const worker = ocrWorker;
+  ocrWorker = undefined;
+  await (await worker)?.terminate();
+};
+// One worker, used in turn, and released after 15 idle seconds.
+function recognize(png) {
+  const job = queue.then(async () => {
+    clearTimeout(idle);
+    ocrWorker ||= require("tesseract.js").createWorker("eng", 1, {
+      langPath: path.join(__dirname, "../../data"),
+      gzip: false,
+      cacheMethod: "none",
+    });
+    try {
+      return await (await ocrWorker).recognize(png, {}, { text: true, blocks: true });
+    } catch (e) {
+      await stopOcr().catch(() => {});
+      throw e;
+    } finally {
+      idle = setTimeout(() => stopOcr().catch(() => {}), 15000);
+    }
+  });
+  queue = job.catch(() => {});
+  return job;
+}
 async function scan(b, consent, pack = false) {
   const png = await image(b);
   if (consent && ai.available()) {
@@ -106,30 +133,17 @@ async function scan(b, consent, pack = false) {
       };
     } catch {}
   }
-  const worker = await require("tesseract.js").createWorker("eng", 1, {
-    langPath: path.join(__dirname, "../../data"),
-    gzip: false,
-    cacheMethod: "none",
-  });
-  try {
-    const { data } = await worker.recognize(
-      png,
-      {},
-      { text: true, blocks: true },
-    );
-    return {
-      text: data.text,
-      method: consent ? "OCR (vision fallback)" : "Local OCR",
-      confidence: data.confidence,
-      boxes: data.blocks?.flatMap((b) =>
-        b.paragraphs.flatMap((p) =>
-          p.lines.map((l) => ({ text: l.text, box: l.bbox })),
-        ),
+  const { data } = await recognize(png);
+  return {
+    text: data.text,
+    method: consent ? "OCR (vision fallback)" : "Local OCR",
+    confidence: data.confidence,
+    boxes: data.blocks?.flatMap((b) =>
+      b.paragraphs.flatMap((p) =>
+        p.lines.map((l) => ({ text: l.text, box: l.bbox })),
       ),
-    };
-  } finally {
-    await worker.terminate();
-  }
+    ),
+  };
 }
 async function read(b, consent) {
   if (mime(b) !== "application/pdf") return [await scan(b, consent)];

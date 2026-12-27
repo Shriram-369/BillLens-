@@ -53,6 +53,12 @@ function Scan({ rx }) {
           Send scans including any visible names to Google Gemini for reading.
         </label>
       )}
+      {rx && !health.documentAI && (
+        <p>
+          Handwriting is often misread without Gemini. Set up Gemini document
+          reading, or check every line yourself.
+        </p>
+      )}
       <label>
         Choose a clear {rx ? "prescription" : "package photograph"}
         <input
@@ -101,7 +107,14 @@ function Scan({ rx }) {
               {data.lines.map((l, i) => (
                 <div key={i}>
                   <b>{l.name}</b>
-                  <div className="flex gap-3">
+                  <p>
+                    {[["Strength", l.strength], ["Dose", l.dose], ["When", l.timing], ["Days", l.days]]
+                      .map(([k, v]) => k + ": " + (v || "not read"))
+                      .join(" · ")}
+                    {l.unclear && " · Hard to read, check carefully"}
+                    {l.calculated && " · Quantity calculated from dose × days"}
+                  </p>
+                  <div className="rx-row">
                     <select
                       aria-label="Match"
                       value={l.key}
@@ -114,7 +127,7 @@ function Scan({ rx }) {
                         </option>
                       ))}
                     </select>
-                    <div className="w-32">
+                    <div>
                       <input
                         type="number"
                         min="1"

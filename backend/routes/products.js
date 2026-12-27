@@ -9,6 +9,7 @@ const { parse } = require("csv-parse/sync");
 const { rateLimit } = require("express-rate-limit");
 const throttle = rateLimit({ windowMs: 3600000, limit: 40 });
 const get = (k) => cat.all.get(k) || fail("Product unavailable.", 404);
+const { parseLine, withQuantity, readWithVision, sameStrength } = require("../services/extraction/prescription");
 router.get(["/products/search", "/products/suggest"], (req, res) =>
   res.json(
     cat.search(text.parse(req.query.q), req.path.endsWith("suggest") ? 7 : 36),
@@ -79,17 +80,28 @@ router.post(
     const b = req.file?.buffer,
       type = reader.mime(b);
     const code = type.startsWith("image") ? await barcode(b) : null;
-    const pages = await reader.read(b, req.body.consent === "true");
+    const consent = req.body.consent === "true";
+    const rx = req.path.startsWith("/prescriptions");
+    let vision;
+    if (rx && consent && ai.available() && type.startsWith("image"))
+      try { vision = await readWithVision(b); } catch { /* fall back to local OCR */ }
+    const pages = vision
+      ? [{ text: vision.map((m) => [m.name, m.strength, m.dose, m.timing].filter(Boolean).join(" ")).join("\n") }]
+      : await reader.read(b, consent);
     const raw = pages
       .map((x) => x.text)
       .join("\n")
       .slice(0, 5000);
     const choices = new Map(),
       lines = [];
-    for (const line of [code, ...raw.split("\n")]
-      .filter(Boolean)
-      .slice(0, 30)) {
-      const [name, n] = line.split("|").map((x) => x.trim());
+    const found = rx
+      ? vision || raw.split("\n").map(parseLine).filter(Boolean)
+      : [code, ...raw.split("\n")].filter(Boolean).map((line) => {
+          const [name, n] = line.split("|").map((x) => x.trim());
+          return { name, strength: "", quantity: /^\d+$/.test(n) ? +n : null };
+        });
+    for (const row of found.slice(0, 30).map((x) => (rx ? withQuantity(x) : x))) {
+      const { name } = row;
       if (
         name.length < 3 ||
         /patient|hospital|demo|date:|prescription|batch|mrp|exp:/i.test(name)
@@ -102,15 +114,15 @@ router.post(
         hits.unshift(exact);
         choices.set(exact.key, exact);
       }
-      if (exact || hits.length || n)
+      if (rx || exact || hits.length || row.quantity)
         lines.push({
-          name,
-          quantity: /^\d+$/.test(n) ? +n : null,
-          key: exact?.key || "",
+          ...row,
+          key: exact && !row.unclear && sameStrength(row, exact) ? exact.key : "",
           choices: hits,
         });
     }
     res.json({
+      method: vision ? "Gemini Vision" : "Local reading",
       code,
       raw,
       lines,

@@ -17,3 +17,7 @@ Before use at scale, collect permissioned, de-identified examples from multiple 
 ## Measurements
 
 `npm --prefix backend run benchmark` on Linux: parser 12/12 on synthetic rows written for this test (one failure found and fixed, so this is not an independent accuracy figure); search median about 10 ms, 95th percentile about 24 ms; catalogue load about 1.8 s. Real hospital bill accuracy is unmeasured.
+
+## After the folder restructuring
+
+`tests/e2e.mjs` and `tests/browser.py` passed on Linux with MongoDB 8.3.18. Live Gemini, Google sign-in, email, Cloudinary and Windows remain untested. Run `npm --prefix backend run check-keys` with your own keys; `.github/workflows/ci.yml` runs unit tests and the build on Windows (not yet run).
