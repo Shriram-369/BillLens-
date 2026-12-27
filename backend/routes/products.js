@@ -1,0 +1,317 @@
+const router = require("express").Router(),
+  cat = require("../services/catalogue/catalogue"),
+  ai = require("../services/gemini/ai"),
+  reader = require("../services/extraction/reader");
+const { Request, Product, Log, Rate, Audit, User } = require("../models/models"),
+  { admin, auth } = require("./auth");
+const { z, oid, text, day, amount, fail, round } = require("../utils/lib");
+const { parse } = require("csv-parse/sync");
+const { rateLimit } = require("express-rate-limit");
+const throttle = rateLimit({ windowMs: 3600000, limit: 40 });
+const get = (k) => cat.all.get(k) || fail("Product unavailable.", 404);
+router.get(["/products/search", "/products/suggest"], (req, res) =>
+  res.json(
+    cat.search(text.parse(req.query.q), req.path.endsWith("suggest") ? 7 : 36),
+  ),
+);
+router.post(["/products/identify", "/products/barcode"], (req, res) =>
+  res.json(cat.search(text.parse(req.body.q))),
+);
+router.post(
+  ["/products/research", "/prices/web-search"],
+  throttle,
+  async (req, res) => {
+    if (req.user?.preferences?.research === false)
+      return res.json({ facts: [], message: "Online research is off." });
+    res.json(await ai.research(text.max(200).parse(req.body.name)));
+  },
+);
+router.post(["/products/compare", "/prices/compare"], (req, res) => {
+  const picks = z.array(text).min(1).max(3).parse(req.body.keys).map(get);
+  const same = picks.every((p) => p.form && p.form === picks[0].form);
+  res.json({ products: picks.map(cat.profile), same });
+});
+router.post(
+  ["/products/report", "/products/request"],
+  throttle,
+  async (req, res) => {
+    const name = text.parse(req.body.name);
+    if (!ai.clean(name) || !ai.clean(req.body.note || ""))
+      fail("Enter a product name only.");
+    await Request.create({
+      name,
+      note: text.max(600).parse(req.body.note),
+      status: "Pending",
+    });
+    res.json({ ok: true });
+  },
+);
+async function barcode(b) {
+  try {
+    const zx = require("@zxing/library"),
+      { data, info } = await require("sharp")(b, { limitInputPixels: 40000000 })
+        .rotate()
+        .grayscale()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+    return new zx.MultiFormatReader()
+      .decode(
+        new zx.BinaryBitmap(
+          new zx.HybridBinarizer(
+            new zx.RGBLuminanceSource(
+              new Uint8ClampedArray(data),
+              info.width,
+              info.height,
+            ),
+          ),
+        ),
+      )
+      .getText();
+  } catch {
+    return null;
+  }
+}
+router.post(
+  ["/products/scan", "/prescriptions/scan"],
+  throttle,
+  reader.upload.single("file"),
+  async (req, res) => {
+    const b = req.file?.buffer,
+      type = reader.mime(b);
+    const code = type.startsWith("image") ? await barcode(b) : null;
+    const pages = await reader.read(b, req.body.consent === "true");
+    const raw = pages
+      .map((x) => x.text)
+      .join("\n")
+      .slice(0, 5000);
+    const choices = new Map(),
+      lines = [];
+    for (const line of [code, ...raw.split("\n")]
+      .filter(Boolean)
+      .slice(0, 30)) {
+      const [name, n] = line.split("|").map((x) => x.trim());
+      if (
+        name.length < 3 ||
+        /patient|hospital|demo|date:|prescription|batch|mrp|exp:/i.test(name)
+      )
+        continue;
+      const hits = cat.search(name, 3),
+        exact = cat.resolve(name);
+      for (const p of hits) choices.set(p.key, p);
+      if (exact && !hits.some((p) => p.key === exact.key)) {
+        hits.unshift(exact);
+        choices.set(exact.key, exact);
+      }
+      if (exact || hits.length || n)
+        lines.push({
+          name,
+          quantity: /^\d+$/.test(n) ? +n : null,
+          key: exact?.key || "",
+          choices: hits,
+        });
+    }
+    res.json({
+      code,
+      raw,
+      lines,
+      choices: [...choices.values()].slice(0, 12),
+      mrp: raw.match(/mrp\D{0,8}([\d.]+)/i)?.[1],
+      batch: raw.match(/batch\s*(?:no)?[.:\s-]*([\w-]+)/i)?.[1],
+      expiry: raw.match(/exp(?:iry)?[.:\s-]*([\d/-]+)/i)?.[1],
+    });
+  },
+);
+router.post("/prescriptions/estimate", (req, res) => {
+  const lines = z
+    .array(
+      z.object({ key: text, quantity: z.number().int().positive().max(10000) }),
+    )
+    .max(60)
+    .parse(req.body.lines)
+    .map((x) => {
+      const p = get(x.key);
+      return {
+        ...x,
+        name: p.name,
+        ...cat.quote(p, x.quantity),
+        offers: cat
+          .profile(p)
+          .offers.map((o) => ({ ...o, ...cat.quote(o, x.quantity) })),
+      };
+    });
+  res.json({
+    lines,
+    total: round(lines.reduce((n, i) => n + (i.cost || 0), 0)),
+    missing: lines.filter((i) => i.cost == null).length,
+  });
+});
+router.get(["/pharmacies/nearby", "/pharmacies/search"], (req, res) => {
+  const { lat, lng, q } = req.query;
+  const coords =
+    lat != null
+      ? [
+          z.coerce.number().min(-90).max(90).parse(lat),
+          z.coerce.number().min(-180).max(180).parse(lng),
+        ]
+      : null;
+  res.json(cat.nearby(coords ? "" : text.parse(q), coords));
+});
+router.get("/pharmacies/:id", (req, res) =>
+  res.json(
+    cat.directory.rows.find((r) => r[0] === req.params.id) ||
+      fail("Unknown store.", 404),
+  ),
+);
+router.get("/products/:id", (req, res) =>
+  res.json(cat.profile(get(req.params.id))),
+);
+for (const [route, field] of Object.entries({
+  history: "history",
+  prices: "offers",
+  alternatives: "related",
+  regulatory: "usa",
+}))
+  router.get("/products/:id/" + route, (req, res) =>
+    res.json(cat.profile(get(req.params.id))[field]),
+  );
+router.use("/admin", auth, (req, res, next) =>
+  admin(req.user) ? next() : fail("Administrator access required.", 403),
+);
+router.get(["/admin/dashboard", "/admin/datasets"], async (req, res) =>
+  res.json({
+    users: await User.countDocuments(),
+    completed: await Audit.countDocuments({ status: "Completed" }),
+    failed: await Audit.countDocuments({ status: "Failed" }),
+    products: cat.all.size + cat.brandCount,
+    missing:
+      cat.brandCount + [...cat.all.values()].filter((p) => !p.price).length,
+    logs: await Log.find().sort({ createdAt: -1 }).limit(20),
+    requests: await Request.find().sort({ createdAt: -1 }).limit(100),
+    custom: await Product.find().limit(100),
+    usage: ai.stats,
+  }),
+);
+router.get("/admin/usage", (req, res) => res.json(ai.stats));
+router.get("/admin/products", async (req, res) =>
+  res.json(await Product.find().limit(200)),
+);
+router.get("/admin/requests", async (req, res) =>
+  res.json(await Request.find().limit(200)),
+);
+router.patch("/admin/requests/:id", async (req, res) =>
+  res.json(
+    await Request.findByIdAndUpdate(
+      oid.parse(req.params.id),
+      {
+        status: z
+          .enum(["Reviewed", "Rejected", "Published"])
+          .parse(req.body.status),
+      },
+      { new: true },
+    ),
+  ),
+);
+const product = z.object({
+  key: z.string().regex(/^custom-[a-z0-9-]+$/),
+  name: text,
+  kind: text,
+  pack: text,
+  count: z.coerce.number().int().positive(),
+  price: z.coerce.number().positive().nullable(),
+  composition: z.string().max(180).optional(),
+  maker: z.string().max(100).optional(),
+  barcode: z.string().max(32).optional(),
+  date: day,
+  source: text,
+  active: z.boolean().default(true),
+  details: z.object({ purpose: text }).optional(),
+});
+const ref = z
+  .object({
+    key: text,
+    type: z.enum(["offer", "package", "reference"]),
+    name: text,
+    scope: text,
+    unit: text,
+    date: day,
+    until: day,
+    source: text,
+    price: z.coerce.number().positive(),
+    product: text.optional(),
+    count: z.coerce.number().int().positive().optional(),
+    pin: z
+      .string()
+      .regex(/^\d{6}$/)
+      .optional(),
+    url: z
+      .url()
+      .regex(/^https:\/\//)
+      .optional(),
+    includes: z.array(text).optional(),
+    excludes: z.array(text).optional(),
+  })
+  .refine(
+    (r) => r.until >= r.date && (r.type !== "offer" || (r.product && r.count)),
+  );
+async function upsert(req, res) {
+  let input = req.body.rows || [req.body];
+  if (req.file) {
+    const raw = req.file.buffer.toString();
+    try {
+      input = raw.trim().startsWith("[")
+        ? JSON.parse(raw)
+        : parse(raw, { columns: true, bom: true, skip_empty_lines: true });
+    } catch {
+      fail("Use valid JSON or CSV.");
+    }
+  }
+  const rows = z
+    .array(z.union([ref, product]))
+    .min(1)
+    .max(10000)
+    .parse(input);
+  const keys = new Set(rows.map((r) => r.key));
+  if (keys.size !== rows.length) fail("Use one row per unique key.");
+  const newKeys = new Set(
+    rows.filter((r) => !r.type && r.active).map((r) => r.key),
+  );
+  if (
+    rows.some(
+      (r) =>
+        r.type === "offer" &&
+        !cat.all.has(r.product) &&
+        !newKeys.has(r.product),
+    )
+  )
+    fail("Add the product before publishing its offer.");
+  if (req.body.preview === "true")
+    return res.json({ count: rows.length, preview: rows.slice(0, 5) });
+  for (const m of [Rate, Product]) {
+    const ops = rows
+      .filter((r) => !!r.type === (m === Rate))
+      .map((r) => ({
+        updateOne: {
+          filter: { key: r.key },
+          update: { $set: r.type ? { key: r.key, data: r } : r },
+          upsert: true,
+        },
+      }));
+    if (ops.length) await m.bulkWrite(ops);
+  }
+  await Log.create({
+    user: req.user.id,
+    action: "Catalogue import",
+    count: rows.length,
+  });
+  await cat.refresh();
+  res.json({ count: rows.length });
+}
+router.post("/admin/datasets/import", reader.upload.single("file"), upsert);
+router.post("/admin/products", upsert);
+router.patch("/admin/products/:key", async (req, res) => {
+  const p = await Product.findOne({ key: req.params.key });
+  if (!p) fail("Unknown product.");
+  req.body = { ...p.toObject(), ...req.body, key: p.key };
+  await upsert(req, res);
+});
+module.exports = router;

@@ -1,0 +1,48 @@
+"""Optional smoke test. Run in a disposable local database after starting both servers."""
+import os
+from uuid import uuid4
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'))
+    page = browser.new_page(viewport={'width': 1360, 'height': 1000})
+    errors = []
+    page.on('pageerror', lambda err: errors.append(str(err)))
+    page.set_default_timeout(18000)
+    page.goto('http://localhost:5173/', wait_until='networkidle')
+    page.get_by_text('Get started').first.click()
+    for name, value in [('name','Demo User'), ('email',uuid4().hex+'@example.org'), ('password',uuid4().hex)]:
+        page.locator('input[name='+name+']').fill(value)
+    page.locator('form button').first.click()
+    page.get_by_text('Analyze new bill').click()
+    page.locator('input[multiple]').set_input_files([str(f) for f in sorted(Path('examples').glob('0[1-4]*.pdf'))])
+    page.get_by_text('Analyze My Bill', exact=True).click()
+    page.get_by_text('Audit Results Dashboard').wait_for()
+    page.get_by_text('All bill items').click()
+    page.get_by_text('Paracetamol Tablets IP 650 mg', exact=True).last.click()
+    page.get_by_text('Common uses').wait_for()
+    page.get_by_text('Possible side effects').wait_for()
+    page.get_by_text('below the billed amount', exact=False).wait_for()
+    page.keyboard.press('Escape')
+    page.get_by_placeholder('Ask about a charge', exact=False).fill('MRI Brain Plain')
+    page.get_by_role('button', name='Ask', exact=True).click()
+    page.get_by_text('Bill summary',exact=True).wait_for()
+    page.get_by_text('Generate clarification letter').first.click()
+    page.wait_for_function("document.querySelector('textarea')?.value.includes('Sample Valley')")
+    page.get_by_text('Save draft').click()
+    page.get_by_text('Letter saved.').wait_for()
+    page.set_viewport_size({'width': 375,'height': 812})
+    page.get_by_text('Check Price').first.click()
+    page.locator('input[aria-label="Search products"]').fill('strile hand gloves')
+    page.get_by_role('button', name='Search', exact=True).click()
+    page.get_by_text('Matches for',exact=False).wait_for()
+    page.get_by_text('Surgical Rubber Gloves', exact=False).first.wait_for()
+    assert page.evaluate('document.body.scrollWidth')<=375
+    page.goto('http://localhost:5173/account/settings')
+    page.on('dialog', lambda dialog: dialog.accept('DELETE'))
+    page.get_by_text('Delete account', exact=True).click()
+    page.wait_for_url('http://localhost:5173/')
+    assert not errors,errors
+    browser.close()
+    print('Browser checks passed')

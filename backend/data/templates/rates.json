@@ -1,0 +1,44 @@
+[
+  {
+    "key": "training-offer",
+    "type": "offer",
+    "name": "Example store",
+    "scope": "training",
+    "unit": "piece",
+    "product": "custom-teaching-bandage",
+    "count": 10,
+    "price": 90,
+    "pin": "411001",
+    "date": "2026-12-22",
+    "until": "2026-12-31",
+    "source": "Synthetic training offer"
+  },
+  {
+    "key": "training-rate",
+    "type": "reference",
+    "name": "Sample test",
+    "scope": "training",
+    "unit": "test",
+    "price": 125,
+    "date": "2026-12-22",
+    "until": "2026-12-31",
+    "source": "Synthetic sample rate"
+  },
+  {
+    "key": "training-package",
+    "type": "package",
+    "name": "Sample package",
+    "scope": "training",
+    "unit": "package",
+    "price": 500,
+    "date": "2026-12-22",
+    "until": "2026-12-31",
+    "source": "Synthetic contract",
+    "includes": [
+      "Sample test"
+    ],
+    "excludes": [
+      "Other test"
+    ]
+  }
+]
