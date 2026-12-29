@@ -1,3 +1,4 @@
+import DynamicLoader from "./components/common/DynamicLoader";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, useApp, useLoad, money, form } from "./api";
@@ -28,7 +29,7 @@ export function Research({ name }) {
     <section className="stack">
       <h3>Additional sources</h3>
       {!state ? (
-        <p role="status">Checking medical sources and prices…</p>
+        <DynamicLoader mode="search" size="inline" />
       ) : (
         <>
           {state.message && (

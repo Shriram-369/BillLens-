@@ -10,6 +10,10 @@ const { rateLimit } = require("express-rate-limit");
 const throttle = rateLimit({ windowMs: 3600000, limit: 40 });
 const get = (k) => cat.all.get(k) || fail("Product unavailable.", 404);
 const { parseLine, withQuantity, readWithVision, sameStrength } = require("../services/extraction/prescription");
+const intelligence = require("../services/catalogue/medicalIntelligenceService");
+router.get("/products/alternatives", (req, res) =>
+  res.json(intelligence.localGroup(text.max(120).parse(req.query.q))),
+);
 router.get(["/products/search", "/products/suggest"], (req, res) =>
   res.json(
     cat.search(text.parse(req.query.q), req.path.endsWith("suggest") ? 7 : 36),
@@ -29,6 +33,24 @@ router.post(["/products/compare", "/prices/compare"], (req, res) => {
   const picks = z.array(text).min(1).max(3).parse(req.body.keys).map(get);
   const same = picks.every((p) => p.form && p.form === picks[0].form);
   res.json({ products: picks.map(cat.profile), same });
+});
+router.post("/products/live", throttle, async (req, res) => {
+  const name = text.max(120).parse(req.body.name);
+  if (!ai.clean(name)) fail("Enter a medicine name only.");
+  const local = intelligence.localGroup(name);
+  // Only the search text is queued, for an administrator to verify and add.
+  if (!local.primary)
+    await Request.updateOne(
+      { name, status: "Pending" },
+      { $setOnInsert: { note: "Not in catalogue. Verify against official sources before adding." } },
+      { upsert: true },
+    ).catch(() => {});
+  try {
+    res.json(await intelligence.liveLookup(name, local));
+  } catch (e) {
+    console.error("Live price lookup failed:", e.message);
+    res.json({ message: "Live price lookup is temporarily unavailable." });
+  }
 });
 router.post(
   ["/products/report", "/products/request"],

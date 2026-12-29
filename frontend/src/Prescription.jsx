@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import DynamicLoader from "./components/common/DynamicLoader";
 import { Link } from "react-router-dom";
 import { api, money } from "./api";
 
@@ -28,13 +29,20 @@ export default function Prescription({ lines }) {
   const [rows, setRows] = useState(lines);
   const [result, setResult] = useState();
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const latest = useRef(0);
   const calculate = (current) => {
     const wanted = current.map((l, i) => ({ i, key: l.key, quantity: quantityOf(l) })).filter((x) => x.key && x.quantity);
     setResult(undefined);
+    setError("");
+    const run = ++latest.current;
+    setBusy(false);
     if (!wanted.length) return;
+    setBusy(true);
     api("/prescriptions/estimate", { lines: wanted.map(({ key, quantity }) => ({ key, quantity })) })
-      .then((r) => setResult(Object.fromEntries(wanted.map((x, n) => [x.i, r.lines[n]]))))
-      .catch((e) => setError(e.message));
+      .then((r) => run === latest.current && setResult(Object.fromEntries(wanted.map((x, n) => [x.i, r.lines[n]]))))
+      .catch((e) => run === latest.current && setError(e.message))
+      .finally(() => run === latest.current && setBusy(false));
   };
   useState(() => calculate(lines));
   const costs = Object.values(result || {});
@@ -71,11 +79,13 @@ export default function Prescription({ lines }) {
         );
       })}
       {error && <p role="alert">{error}</p>}
+      {busy ? <DynamicLoader mode="prescription" /> : (
       <article>
         <h2>Total Estimated Cost</h2>
         <p>Jan Aushadhi: <b>{count("generic") ? money(sum("generic")) : "Not available"}</b> ({count("generic")} of {rows.length} medicines)</p>
         <p>Branded: <b>{count("branded") ? money(sum("branded")) : "Not available"}</b> ({count("branded")} of {rows.length} medicines{costs.some((c) => c.brandedOld) ? ", includes old prices" : ""})</p>
       </article>
+      )}
       <small>Explanations and cost estimates are for information only. Follow your doctor’s instructions and ask a pharmacist before changing any medicine.</small>
     </div>
   );

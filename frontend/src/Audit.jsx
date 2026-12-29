@@ -1,5 +1,5 @@
 import Review from "./Review";
-import Reading from "./Reading";
+import DynamicLoader from "./components/common/DynamicLoader";
 import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { FileUp, Check, Download, ArrowRight, Pencil, X } from "lucide-react";
@@ -166,6 +166,7 @@ function Upload() {
           <button className="btn" disabled={!files.length || !!busy}>
             {busy || "Analyze My Bill"}
           </button>
+          {busy && <DynamicLoader mode="bill" />}
         </form>
       </article>
     </div>
@@ -197,9 +198,9 @@ function Processing({ url, id }) {
     <>
       <Steps step={1} />
       <article className="text-center">
-        <h2 role="status">{s.stage || "Opening your audit…"}</h2>
-        {s.status === "Processing" ? (
-          <Reading stage={s.stage} />
+        {s.status && s.status !== "Processing" && <h2 role="status">{s.stage}</h2>}
+        {!s.status || s.status === "Processing" ? (
+          <DynamicLoader mode="bill" />
         ) : (
           <div className="actions justify-center mt-5">
             <Link className="secondary" to="/analyze">

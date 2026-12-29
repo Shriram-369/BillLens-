@@ -418,7 +418,15 @@ function quote(p, n) {
     unit: round(p.price / p.count),
   };
 }
+// Scans raw brand rows (id, name, maker, pack, composition) without building them all.
+function brandsWhere(test, limit = 3000) {
+  const found = [];
+  for (let n = 0; n < brandRows.length && found.length < limit; n++)
+    if (test(brandRows[n].toLowerCase().split("\t"))) found.push(brand(n));
+  return found;
+}
 module.exports = {
+  brandsWhere,
   all,
   brandCount: brandRows.length,
   resolve,

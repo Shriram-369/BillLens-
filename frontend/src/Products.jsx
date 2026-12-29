@@ -1,3 +1,5 @@
+import LivePrices from "./LivePrices";
+import DynamicLoader from "./components/common/DynamicLoader";
 import Upload from "./Upload";
 import Prescription from "./Prescription";
 import { useEffect, useState } from "react";
@@ -7,6 +9,7 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
+import { Camera, ChevronDown, FileText } from "lucide-react";
 import { api, useApp, useLoad, money, fileData } from "./api";
 import ProductInfo, { ProductCard } from "./ProductInfo";
 function Scan({ rx }) {
@@ -44,8 +47,14 @@ function Scan({ rx }) {
   const valid = data?.lines.filter((l) => l.key && l.quantity > 0);
   return (
     <div className="stack">
-      <Upload onFile={send} disabled={busy} />
-      {busy && <p role="status">{rx ? "BillLens is reading your prescription..." : "BillLens is scanning the package..."}</p>}
+      {busy && !rx ? (
+        <div className="rounded-xl border-2 border-dashed border-[#0F766E]">
+          <DynamicLoader mode="package" size="inline" />
+        </div>
+      ) : (
+        <Upload onFile={send} disabled={busy} />
+      )}
+      {busy && rx && <DynamicLoader mode="prescription" />}
       {error && <p role="alert">{error}</p>}
       {data && rx && <Prescription key={data.raw} lines={data.lines.map((l) => ({ ...l, product: l.choices.find((c) => c.key === l.key)?.name }))} />}
       {data && !rx && (
@@ -54,7 +63,7 @@ function Scan({ rx }) {
             {[data.code && "Code " + data.code, data.mrp && "MRP ₹" + data.mrp, data.batch && "Batch " + data.batch, data.expiry && "Expiry " + data.expiry].filter(Boolean).join(" · ")}
           </p>
           {!data.choices.length && <p>No confident match. Try a clearer label or search by name.</p>}
-            data.choices.map((p) => <ProductCard key={p.key} p={p} />)
+          {data.choices.map((p) => <ProductCard key={p.key} p={p} />)}
         </>
       )}
     </div>
@@ -226,13 +235,35 @@ export default function Products() {
             </button>
           ))}
         </div>
-        <details>
-          <summary>Scan a label or barcode</summary>
-          <Scan />
+        <details className="group scan">
+          <summary className="flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 hover:border-[#0F766E] hover:bg-teal-50/70 dark:hover:bg-slate-800">
+            <Camera aria-hidden="true" className="text-[#0F766E] dark:text-teal-300" />
+            <span>Scan a label or barcode</span>
+            <small className="ml-auto text-right">Photo or barcode</small>
+            <ChevronDown aria-hidden="true" className="transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="mt-3">
+            <Scan />
+          </div>
         </details>
       </article>
-      <Link to="/check-price/prescription" className="block rounded-xl p-5 bg-[#102A43] text-white border border-[#0F766E] hover:bg-[#0F766E]">
-        Have a doctor’s prescription? Upload it to understand your medicines and estimate total cost →
+      <Link
+        to="/check-price/prescription"
+        aria-label="Prescription Cost Estimator: estimate cost from a prescription"
+        className="group bg-teal-50/70 dark:bg-slate-800 border border-teal-200/80 dark:border-slate-700 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-[#0F766E]"
+      >
+        <span className="flex items-start sm:items-center gap-4 min-w-0">
+          <span className="w-10 h-10 shrink-0 rounded-xl bg-white dark:bg-slate-700 text-[#0F766E] dark:text-teal-300 flex items-center justify-center shadow-sm">
+            <FileText aria-hidden="true" />
+          </span>
+          <span className="min-w-0">
+            <b className="block">Prescription Cost Estimator</b>
+            <small>Upload a doctor's prescription to understand your medicines and estimate total cost.</small>
+          </span>
+        </span>
+        <span className="shrink-0 self-start sm:self-auto rounded-full bg-[#0F766E] group-hover:bg-[#115E59] text-white text-sm font-semibold px-4 py-2">
+          Estimate Cost <span aria-hidden="true">→</span>
+        </span>
       </Link>
       {error && <p role="alert">{error}</p>}
       {selected.length > 0 && (
@@ -254,6 +285,7 @@ export default function Products() {
           </button>
         </div>
       )}
+      {query && <LivePrices key={query} query={query} />}
       {query &&
         data &&
         (data.length ? (

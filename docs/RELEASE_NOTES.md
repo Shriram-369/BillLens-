@@ -1,3 +1,9 @@
+# Check Price polish
+
+- Cleaner active tab and keyboard focus ring, a lighter Prescription Cost Estimator card and a clearer scan row.
+- Fixed: the page went blank after a successful label or barcode scan.
+- Fixed: dark styles written with `dark:` now follow the app theme button.
+
 # Audit results update
 
 - Four summary cards (total billed, potential overcharge, unflagged items, findings to review), with the letter, PDF and edit actions under the title.
