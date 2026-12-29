@@ -22,8 +22,6 @@ router.post(
   ["/products/research", "/prices/web-search"],
   throttle,
   async (req, res) => {
-    if (req.user?.preferences?.research === false)
-      return res.json({ facts: [], message: "Online research is off." });
     res.json(await ai.research(text.max(200).parse(req.body.name)));
   },
 );
@@ -80,14 +78,13 @@ router.post(
     const b = req.file?.buffer,
       type = reader.mime(b);
     const code = type.startsWith("image") ? await barcode(b) : null;
-    const consent = req.body.consent === "true";
     const rx = req.path.startsWith("/prescriptions");
     let vision;
-    if (rx && consent && ai.available() && type.startsWith("image"))
+    if (rx && ai.available() && type.startsWith("image"))
       try { vision = await readWithVision(b); } catch { /* fall back to local OCR */ }
     const pages = vision
       ? [{ text: vision.map((m) => [m.name, m.strength, m.dose, m.timing].filter(Boolean).join(" ")).join("\n") }]
-      : await reader.read(b, consent);
+      : await reader.read(b);
     const raw = pages
       .map((x) => x.text)
       .join("\n")
@@ -117,12 +114,14 @@ router.post(
       if (rx || exact || hits.length || row.quantity)
         lines.push({
           ...row,
-          key: exact && !row.unclear && sameStrength(row, exact) ? exact.key : "",
+          key: row.unclear ? "" : (exact && sameStrength(row, exact) ? exact : row.strength && hits.find((h) =>
+            sameStrength(row, h) && `${h.name} ${h.composition || ""}`.toLowerCase().includes(name.split(/\s+/)[0].toLowerCase()) &&
+            String(h.composition || h.name).split("+").length === name.split("+").length))?.key || "",
           choices: hits,
         });
     }
     res.json({
-      method: vision ? "Gemini Vision" : "Local reading",
+      method: vision ? "AI reading" : "Local reading",
       code,
       raw,
       lines,
@@ -142,9 +141,20 @@ router.post("/prescriptions/estimate", (req, res) => {
     .parse(req.body.lines)
     .map((x) => {
       const p = get(x.key);
+      const profile = cat.profile(p);
+      const isJan = (y) => y.key.startsWith("ja-");
+      const jan = [p, ...profile.related.filter((r) => cat.formKey(r) && cat.formKey(r) === cat.formKey(p))]
+        .filter(isJan).map((y) => cat.quote(y, x.quantity)).filter(Boolean).sort((a, b) => a.cost - b.cost)[0];
+      const old = !p.price && p.historicalPrice;
+      const brand = isJan(p) ? null : cat.quote(old ? { ...p, price: p.historicalPrice } : p, x.quantity);
+      const uses = (profile.info || profile.ingredientGuides?.[0])?.uses;
       return {
         ...x,
         name: p.name,
+        branded: brand?.cost ?? null,
+        brandedOld: Boolean(old && brand),
+        generic: jan?.cost ?? null,
+        purpose: [].concat(uses || [])[0] || "",
         ...cat.quote(p, x.quantity),
         offers: cat
           .profile(p)

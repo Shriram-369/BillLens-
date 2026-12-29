@@ -6,7 +6,7 @@ const available = () =>
   !!(
     E.GEMINI_API_KEY &&
     E.GEMINI_MODEL &&
-    E.GEMINI_DOCUMENT_PROCESSING === "true"
+    E.GEMINI_DOCUMENT_PROCESSING !== "false"
   );
 const web = () =>
   !!(

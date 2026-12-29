@@ -64,16 +64,17 @@ async function processAudit(a) {
     const documents = await docs(a);
     for (const d of documents) {
       try {
-        const pages = await reader.read(await reader.load(d), a.consent);
+        const pages = await reader.read(await reader.load(d));
         const content = pages.map((p) => p.text).join("\n");
         if (!d.locked) d.type = reader.classify(d.filename, content);
         d.header = reader.header(content);
         if (content.length > 500000) throw Error("Split PDF");
-        for (const p of pages) {
+        const detail = pages.findIndex((p) => reader.BREAKUP.test(p.text));
+        for (const [n, p] of pages.entries()) {
           if (!p.text.trim())
             a.warnings.push(d.filename + " · unreadable page");
           if (["bill", "estimate", "pharmacy"].includes(d.type))
-            p.items = await reader.extract(p, a.consent);
+            p.items = n < detail ? [] : await reader.extract(p);
           if (p.fallback)
             a.warnings.push("Used local table parsing for " + d.filename);
           if (p.method !== "PDF")
@@ -188,7 +189,7 @@ async function create(req, files = [], demo = false) {
     status: "Uploaded",
     stage: states[0],
     demo,
-    consent: req.body?.consent === true && ai.available(),
+    consent: ai.available(),
   });
   if (files.length) {
     await add(a, files, req.user);
@@ -401,7 +402,7 @@ router.post("/:id/clarification-letter", async ({ audit: a, body }, res) => {
   let draft = body.draft
     ? z.string().max(24000).parse(body.draft)
     : engine.letter(a, body.selected && z.array(text).parse(body.selected));
-  if (body.ai && a.consent) {
+  if (body.ai && ai.available()) {
     try {
       const part = draft.split("\n\n");
       const content = part.slice(4, -2).join("\n");
@@ -454,7 +455,7 @@ router.post(
               .map((f) => f.name + " · " + f.why)
               .join("\n") || "I could not find this in your bill.";
     let source = "Bill summary";
-    if (a.consent && ai.available()) {
+    if (ai.available()) {
       try {
         const context = JSON.stringify({
           total: a.header.total,
@@ -468,7 +469,7 @@ router.post(
             " Question: " +
             q,
         );
-        source = "Gemini · audit context";
+        source = "AI · audit context";
       } catch {}
     }
     a.chat = [...a.chat.slice(-19), { q, answer, source }];

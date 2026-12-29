@@ -66,30 +66,6 @@ export default function Charts({ audit: a }) {
     }));
   return (
     <>
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        {[
-          "Total bill",
-          "Items analyzed",
-          "Total flagged",
-          "High risk",
-          "Medium risk",
-          "Low risk",
-        ].map((label, i) => (
-          <article className="kpi" key={label}>
-            <small>{label}</small>
-            <strong>
-              {
-                [
-                  money(a.header.total),
-                  a.items.length,
-                  a.findings.length,
-                  ...risk.map((r) => r.value),
-                ][i]
-              }
-            </strong>
-          </article>
-        ))}
-      </div>
       <div className="cols">
         <article>
           <h3>Risk distribution</h3>

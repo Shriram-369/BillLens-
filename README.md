@@ -27,7 +27,7 @@ No Gemini, Google login, Cloudinary, email, Redis or maps key is needed for the 
 - **Check Price** works before sign-in. Try Dolo 650, Augmentin 625, PCM, ORS, strile hand gloves, Crepe Bandage 10cm and IV Cannula 20G. Open a result for pack details, dated prices, educational notes when matched, seller links and a store search. Try PIN 411001. Select two or three products to compare.
 - **Scan a label** accepts photos and PDFs. Try a clear image of a package. The barcode must exist in the product data for direct identification. Upload examples/05_prescription.pdf under Estimate a prescription. Verify quantities and selected packs before estimating.
 - **Analyze Your Bill** requires an account. Select Get started, register with a test email and a unique password of at least eight characters, choose Analyze new bill, then Try a sample bill. Alternatively upload the first four PDFs in examples together and click Analyze My Bill. The files are synthetic. There is no mandatory correction step.
-- Expect a ₹14,000 bill, ₹11,350 estimate, ₹5,000 remaining balance and eight charges. Open the duplicate CBC, MRI documentation flag and nursing calculation. Choose All bill items and open Paracetamol for the product panel. Ask “MRI Brain Plain” and download the report. Generate a letter, select concerns, rebuild it, edit, save or download. No message is sent.
+- Expect a ₹14,000 bill, ₹11,350 estimate, ₹5,000 remaining balance and eight charges. Filter the findings with the All, High Risk, Duplicate, Overcharged and Arithmetic pills. Open the duplicate CBC, MRI documentation flag and nursing calculation to see the Evidence Drawer, and use its button to jump to that finding in the letter. Choose All bill items and open Paracetamol for the product panel. Ask “MRI Brain Plain” and download the report. Generate a letter, select concerns, rebuild it, edit, save or download. No message is sent.
 - To test correction, change the nursing rate to 550 and save. The calculation flag should disappear. Recalculation replaces the previous questions, chat and letter. Changing a document type rereads all the original files.
 - Open the avatar for history, family profiles, expenses, saved products, account export, security and retention. Sample bills do not enter expense totals.
 
@@ -35,6 +35,7 @@ No Gemini, Google login, Cloudinary, email, Redis or maps key is needed for the 
 
     npm --prefix backend test
     npm --prefix backend run coverage
+    npm --prefix frontend test
     npm --prefix frontend run build
     node tests/e2e.mjs
 

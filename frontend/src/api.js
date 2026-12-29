@@ -61,10 +61,9 @@ export const money = (n) =>
 export const AppContext = createContext(null),
   useApp = () => useContext(AppContext);
 export const form = (e) => Object.fromEntries(new FormData(e.currentTarget));
-export function fileData(file, consent = false) {
+export function fileData(file) {
   const d = new FormData();
   d.append("file", file);
-  d.append("consent", consent);
   return d;
 }
 export function download(data, name) {

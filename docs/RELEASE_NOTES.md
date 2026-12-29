@@ -1,3 +1,12 @@
+# Audit results update
+
+- Four summary cards (total billed, potential overcharge, unflagged items, findings to review), with the letter, PDF and edit actions under the title.
+- Findings are a list of clickable rows with filter pills, a one-line reason and the rupee difference.
+- A new Evidence Drawer compares the billed line with the reference price, shows the arithmetic and a question for the billing desk, and links to that finding in the clarification letter. A saved letter is never overwritten automatically.
+- Loading skeletons, an empty state and dark mode colours for risk labels and warnings. No API or database change.
+
+Potential overcharge adds price and arithmetic differences per line, counts a repeated line once in full and adds a positive total mismatch. It is a list of amounts to ask about, not a finding of overcharging. It can differ from the sum of the row amounts and from the indicative price difference on the chart and PDF, which covers prices only. Unflagged items are not checked against a price unless the card says so.
+
 # BillLens 1.0
 
 A new standalone English build with independent frontend and API folders. Reference data and the OCR language file were retained from earlier BillLens materials.

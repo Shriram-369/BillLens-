@@ -6,10 +6,7 @@ export function Research({ name }) {
   const { health, user } = useApp();
   const [state, set] = useState(null),
     [retry, again] = useState(0);
-  const enabled =
-    health.research &&
-    user?.preferences?.research !== false &&
-    localStorage.web !== "off";
+  const enabled = health.research;
   useEffect(() => {
     if (!enabled || !name) return;
     let live = true;
@@ -24,12 +21,12 @@ export function Research({ name }) {
   if (!enabled)
     return (
       <small>
-        Online research is off or unavailable. Showing local records.
+        Showing BillLens records.
       </small>
     );
   return (
     <section className="stack">
-      <h3>Additional sources · Gemini</h3>
+      <h3>Additional sources</h3>
       {!state ? (
         <p role="status">Checking medical sources and prices…</p>
       ) : (

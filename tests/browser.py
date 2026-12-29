@@ -28,6 +28,17 @@ with sync_playwright() as p:
     page.get_by_placeholder('Ask about a charge', exact=False).fill('MRI Brain Plain')
     page.get_by_role('button', name='Ask', exact=True).click()
     page.get_by_text('Bill summary',exact=True).wait_for()
+    results = page.url
+    page.goto(results.replace('/results','/review'))
+    page.get_by_text('Calculated Subtotal').wait_for()
+    for w,h in ((1366,800),(375,812)):
+        page.set_viewport_size({'width': w,'height': h}); page.wait_for_timeout(500)
+        print('review overflow', w, page.evaluate('document.documentElement.scrollWidth-innerWidth'))
+        page.screenshot(path=f'/tmp/review{w}.png', full_page=True)
+    page.set_viewport_size({'width': 1366,'height': 800})
+    page.locator('.rv-bar button').click()
+    page.get_by_text('Audit Results Dashboard').wait_for()
+    assert page.get_by_text('Track a clarification').count() == 0
     page.get_by_text('Generate clarification letter').first.click()
     page.wait_for_function("document.querySelector('textarea')?.value.includes('Sample Valley')")
     page.get_by_text('Save draft').click()

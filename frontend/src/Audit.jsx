@@ -1,9 +1,12 @@
-import { useState, useEffect } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { FileUp, Check, Download, Mail, X } from "lucide-react";
+import Review from "./Review";
+import Reading from "./Reading";
+import { useState, useEffect, useRef } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { FileUp, Check, Download, ArrowRight, Pencil, X } from "lucide-react";
 import { api, useApp, money, useLoad, form, download } from "./api";
 import Charts from "./Charts";
 import Findings from "./Findings";
+import Summary, { ResultsSkeleton } from "./Summary";
 const steps = [
   "Upload documents",
   "Read & analyze",
@@ -30,8 +33,7 @@ function Upload() {
   const { health, demo, notify } = useApp(),
     nav = useNavigate();
   const [files, set] = useState([]),
-    [busy, status] = useState(""),
-    [consent, toggle] = useState(false);
+    [busy, status] = useState("");
   const { data } = useLoad("/family");
   useEffect(() => {
     if (new URLSearchParams(location.search).has("demo")) demo();
@@ -41,7 +43,7 @@ function Upload() {
     const { family } = form(e);
     try {
       status("Creating audit…");
-      const a = await api("/audits", { consent, family }),
+      const a = await api("/audits", { family }),
         url = "/audits/" + a.sessionId;
       const d = new FormData();
       files.forEach((f) => d.append("files", f));
@@ -161,23 +163,6 @@ function Upload() {
               ))}
             </select>
           </label>
-          {health.documentAI ? (
-            <label>
-              <input
-                type="checkbox"
-                checked={consent}
-                onChange={(e) => toggle(e.target.checked)}
-              />
-              Allow Google Gemini to process this audit, including scans with
-              visible personal information, extracted text, questions and
-              letters.
-            </label>
-          ) : (
-            <small>
-              Local document reading is active. Review unclear scans in the
-              results.
-            </small>
-          )}
           <button className="btn" disabled={!files.length || !!busy}>
             {busy || "Analyze My Bill"}
           </button>
@@ -214,7 +199,7 @@ function Processing({ url, id }) {
       <article className="text-center">
         <h2 role="status">{s.stage || "Opening your audit…"}</h2>
         {s.status === "Processing" ? (
-          <progress className="w-2/3 mt-5" />
+          <Reading stage={s.stage} />
         ) : (
           <div className="actions justify-center mt-5">
             <Link className="secondary" to="/analyze">
@@ -236,229 +221,14 @@ function Processing({ url, id }) {
     </>
   );
 }
-function Review({ a, url }) {
-  const [items, set] = useState(a.items),
-    { notify } = useApp(),
-    nav = useNavigate();
-  function patch(i, update) {
-    set(items.map((r, j) => (i === j ? { ...r, ...update } : r)));
-  }
-  async function save(e) {
-    e.preventDefault();
-    const header = form(e);
-    for (const k of ["tax", "discount", "total"])
-      header[k] = header[k] === "" ? null : +header[k];
-    try {
-      await api(
-        url + "/extracted-data",
-        {
-          items,
-          revision: a.revision,
-          header: { ...header, exTax: !!header.exTax },
-        },
-        "put",
-      );
-      nav("../results", { relative: "path" });
-    } catch (e) {
-      notify(e.message);
-    }
-  }
-  return (
-    <article className="stack">
-      <h2>Correct bill details</h2>
-      <p>
-        Saving recalculates all findings and clears the old letter and
-        conversation.
-      </p>
-      <details>
-        <summary>Document types · changing one rereads the originals</summary>
-        {a.documents.map((d) => (
-          <div key={d.id}>
-            {d.filename}
-            <select
-              value={d.type}
-              onChange={async (e) => {
-                try {
-                  await api(
-                    url + "/documents/" + d.id,
-                    { type: e.target.value, primary: true },
-                    "patch",
-                  );
-                  nav("../processing", { relative: "path" });
-                } catch (e) {
-                  notify(e.message);
-                }
-              }}
-            >
-              {[
-                "bill",
-                "pharmacy",
-                "estimate",
-                "prescription",
-                "discharge",
-                "diagnostic",
-                "other",
-              ].map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </div>
-        ))}
-      </details>
-      <form className="stack" onSubmit={save}>
-        <div className="grid sm:grid-cols-3 gap-4">
-          {[
-            "hospital",
-            "patient",
-            "number",
-            "date",
-            "total",
-            "tax",
-            "discount",
-            "scope",
-          ].map((k) => (
-            <label key={k} className="capitalize">
-              {k}
-              <input
-                name={k}
-                defaultValue={a.header[k] ?? ""}
-                placeholder={
-                  k === "scope"
-                    ? "Optional import scope"
-                    : k === "date"
-                      ? "YYYY-MM-DD"
-                      : ""
-                }
-              />
-            </label>
-          ))}
-        </div>
-        <details>
-          <summary>Optional benchmark eligibility</summary>
-          {Object.entries({
-            scheme: ["CGHS"],
-            tier: ["tier1_x_city", "tier2_y_city", "tier3_z_city"],
-            classification: [
-              "rate_non_nabh",
-              "rate_nabh",
-              "rate_super_speciality",
-            ],
-            ward: ["Semi-private"],
-          }).map(([k, options]) => (
-            <label key={k}>
-              {k}
-              <select name={k} defaultValue={a.header[k]}>
-                <option value="">Unknown</option>
-                {options.map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-            </label>
-          ))}
-          <label>
-            <input
-              name="exTax"
-              type="checkbox"
-              defaultChecked={a.header.exTax}
-            />
-            Medicine rates exclude tax
-          </label>
-        </details>
-        {items.map((r, i) => (
-          <div
-            key={r.id || i}
-            className="grid grid-cols-2 md:grid-cols-6 gap-2 border-t pt-3"
-          >
-            {["name", "quantity", "rate", "total", "unit", "category"].map(
-              (k) => (
-                <label key={k}>
-                  {k}
-                  {k === "category" ? (
-                    <select
-                      value={r.category}
-                      onChange={(e) => patch(i, { category: e.target.value })}
-                    >
-                      {[
-                        "Medicine",
-                        "Diagnostic",
-                        "Procedure",
-                        "Consumable",
-                        "Medical device",
-                        "Room",
-                        "Consultation",
-                        "Nursing",
-                        "Surgery",
-                        "Implant",
-                        "Administration",
-                        "Other",
-                      ].map((c) => (
-                        <option key={c}>{c}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      value={r[k] ?? ""}
-                      onChange={(e) =>
-                        patch(i, {
-                          [k]: ["quantity", "rate", "total"].includes(k)
-                            ? e.target.value === ""
-                              ? null
-                              : +e.target.value
-                            : e.target.value,
-                        })
-                      }
-                      placeholder={k === "unit" ? "tablet, pair…" : ""}
-                    />
-                  )}
-                </label>
-              ),
-            )}
-            <label>
-              <input
-                type="checkbox"
-                checked={!!r.confirmed}
-                onChange={(e) => patch(i, { confirmed: e.target.checked })}
-              />
-              Verified
-            </label>
-            <button
-              type="button"
-              className="link"
-              onClick={() => set(items.filter((_, j) => i !== j))}
-            >
-              Remove
-            </button>
-          </div>
-        ))}
-        <div className="row">
-          <button
-            type="button"
-            className="secondary"
-            onClick={() =>
-              set([
-                ...items,
-                {
-                  category: "Other",
-                  name: "",
-                  quantity: null,
-                  rate: null,
-                  total: null,
-                },
-              ])
-            }
-          >
-            Add line
-          </button>
-          <button className="btn">Save & recalculate</button>
-        </div>
-      </form>
-    </article>
-  );
-}
 function Letter({ a, url }) {
   const [draft, set] = useState(a.letter),
     [ids, select] = useState(a.findings.map((f) => f.id)),
-    { notify } = useApp();
+    [missing, setMissing] = useState(false),
+    { notify, health } = useApp(),
+    box = useRef(null),
+    wanted = a.findings.find((f) => f.id === useLocation().state?.finding);
+  const heading = wanted && wanted.name + " – " + wanted.type;
   async function generate(opts = {}) {
     try {
       const r = await api(
@@ -470,6 +240,7 @@ function Letter({ a, url }) {
       if (opts.pdf) download(r, "Clarification.pdf");
       else {
         set(r.draft);
+        setMissing(!!heading && !r.draft.includes(heading));
         if (opts.save) notify("Letter saved.");
       }
     } catch (e) {
@@ -479,9 +250,29 @@ function Letter({ a, url }) {
   useEffect(() => {
     if (!draft) generate();
   }, []);
+  // Jump to the finding once a draft is on screen.
+  const jumped = useRef(false);
+  useEffect(() => {
+    if (!wanted || !draft || jumped.current) return;
+    jumped.current = true;
+    const at = draft.indexOf(heading);
+    if (at < 0) return setMissing(true);
+    const t = box.current;
+    t.focus();
+    t.setSelectionRange(at, at + heading.length);
+    const lines = draft.slice(0, at).split("\n").length - 1;
+    t.scrollTop = Math.max(0, lines - 2) * parseFloat(getComputedStyle(t).lineHeight || 22);
+    t.scrollIntoView({ block: "center" });
+  }, [draft]);
   return (
     <article className="stack">
       <h2>Clarification letter</h2>
+      {wanted && missing && (
+        <div className="warn" role="status">
+          {wanted.name} is not in this draft. Keep it ticked and choose Rebuild from selection to
+          add it. Rebuilding replaces your edits.
+        </div>
+      )}
       {a.findings.map((f) => (
         <label key={f.id}>
           <input
@@ -502,13 +293,14 @@ function Letter({ a, url }) {
         <button className="secondary" onClick={() => generate()}>
           Rebuild from selection
         </button>
-        {a.consent && (
+        {health.documentAI && (
           <button className="secondary" onClick={() => generate({ ai: true })}>
-            Polish questions with Gemini
+            Polish questions with AI
           </button>
         )}
       </div>
       <textarea
+        ref={box}
         rows="16"
         aria-label="Letter"
         value={draft}
@@ -576,67 +368,27 @@ function FollowUp({ a, url }) {
           </button>
         </form>
       </article>
-      <details>
-        <summary>Track a clarification or refund</summary>
-        <form
-          className="stack mt-3"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const d = form(e);
-            try {
-              await api(
-                url + "/resolution",
-                {
-                  ...d,
-                  revised: d.revised ? +d.revised : null,
-                  refund: +d.refund,
-                },
-                "patch",
-              );
-              notify("Outcome saved.");
-            } catch (e) {
-              notify(e.message);
-            }
-          }}
-        >
-          <select name="status" defaultValue={a.resolution?.status}>
-            {[
-              "Pending review",
-              "Clarification requested",
-              "Hospital responded",
-              "Bill revised",
-              "Refund received",
-              "Resolved",
-              "Closed without changes",
-            ].map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-          {["date", "note", "revised", "refund"].map((k) => (
-            <label key={k}>
-              {k}
-              <input
-                name={k}
-                type={k === "date" ? "date" : k === "note" ? "text" : "number"}
-                step="any"
-                defaultValue={a.resolution?.[k]}
-              />
-            </label>
-          ))}
-          <button className="secondary">Save outcome</button>
-        </form>
-      </details>
     </>
   );
 }
 export default function Audit() {
   const { id, page } = useParams(),
     url = "/audits/" + id,
-    { data: a, error } = useLoad(id && page !== "processing" ? url : null),
+    { data: a, error, reload } = useLoad(id && page !== "processing" ? url : null),
     { notify, health } = useApp();
   if (!id) return <Upload />;
   if (page === "processing") return <Processing url={url} id={id} />;
-  if (!a) return <p>{error || "Opening audit…"}</p>;
+  if (!a)
+    return error ? (
+      <div role="alert">
+        {error}{" "}
+        <button className="link" onClick={reload}>
+          Retry
+        </button>
+      </div>
+    ) : (
+      <ResultsSkeleton />
+    );
   if (a.status !== "Completed") return <Processing url={url} id={id} />;
   const h = a.header,
     root = "/audit/" + id + "/";
@@ -648,7 +400,7 @@ export default function Audit() {
           Synthetic demonstration · illustrative rates · excluded from expenses
         </div>
       )}
-      {page !== "results" && (
+      {page !== "results" && page !== "review" && (
         <Link className="link" to={root + "results"}>
           ← Audit results
         </Link>
@@ -669,6 +421,10 @@ export default function Audit() {
               </p>
             </div>
             <div className="actions">
+              <Link className="btn" to={root + "letter"}>
+                Generate Clarification Letter
+                <ArrowRight aria-hidden="true" />
+              </Link>
               <button
                 className="secondary"
                 onClick={() =>
@@ -679,15 +435,16 @@ export default function Audit() {
                     .catch((e) => notify(e.message))
                 }
               >
-                <Download />
-                Download PDF report
+                <Download aria-hidden="true" />
+                Download PDF Report
               </button>
-              <Link className="btn" to={root + "letter"}>
-                <Mail />
-                Generate clarification letter
+              <Link className="secondary" to={root + "review"}>
+                <Pencil aria-hidden="true" />
+                Review / Edit Bill
               </Link>
             </div>
           </div>
+          <Summary a={a} />
           {a.warnings.length > 0 && (
             <div className="warn">
               {[...new Set(a.warnings)].map((w) => (
@@ -695,6 +452,13 @@ export default function Audit() {
               ))}
             </div>
           )}
+          {health.research && (
+            <small>
+              Opening a product can send its label to Google for additional
+              sources. Manage this in Settings.
+            </small>
+          )}
+          <Findings a={a} />
           <Charts audit={a} />
           <article>
             <h3>Bill reconciliation</h3>
@@ -732,13 +496,6 @@ export default function Audit() {
               Review or correct details →
             </Link>
           </article>
-          {health.research && (
-            <small>
-              Opening a product can send its label to Google for additional
-              sources. Manage this in Settings.
-            </small>
-          )}
-          <Findings a={a} />
           <small>
             Automated preliminary review. Confirm flagged items with the
             hospital. A missing record does not establish that care was omitted.

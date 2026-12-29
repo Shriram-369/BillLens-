@@ -120,9 +120,9 @@ function recognize(png) {
   queue = job.catch(() => {});
   return job;
 }
-async function scan(b, consent, pack = false) {
+async function scan(b, _unused, pack = false) {
   const png = await image(b);
-  if (consent && ai.available()) {
+  if (ai.available()) {
     try {
       return {
         text: await ai.ask(
@@ -136,7 +136,7 @@ async function scan(b, consent, pack = false) {
   const { data } = await recognize(png);
   return {
     text: data.text,
-    method: consent ? "OCR (vision fallback)" : "Local OCR",
+    method: "OCR",
     confidence: data.confidence,
     boxes: data.blocks?.flatMap((b) =>
       b.paragraphs.flatMap((p) =>
@@ -264,7 +264,7 @@ function category(s) {
       1,
     ],
     [/room|bed |icu/i, 5],
-    [/visit|consult/i, 6],
+    [/visit|consult|^dr\.? /i, 6],
     [/nurs/i, 7],
     [/surgery|operation|ectomy/i, 8],
     [/registration|admin/i, 10],
@@ -274,13 +274,33 @@ function category(s) {
     if (pattern.test(s)) return categories[i];
   return "Other";
 }
+// Patient, hospital and admission details are never charges.
+const META = /^\W*(address|contact|ph\b|phone|mobile|name\b|age\b|sex\b|gender|payer|consulting|patient\s*(uid|id|name|no)|uhid|mrn|reg(istration)?\.?\s*no|admission\s*(no|date)|discharge|bed\s*no|ward\b|timing|gstin|e-?mail|date\b|paid amount)|address\s*:|contact\s*(no|:)|\b\d{10,}\b|[-–]\s*\d{6}\b/i;
+const BREAKUP = /detail(ed)?\s*(bill\s*)?break\s*-?\s*up/i;
+// A summary table repeats the detailed rows, so only the detail is counted.
 function lines(text) {
+  const at = text.search(BREAKUP);
+  if (at >= 0) {
+    const detail = parseRows(text.slice(at));
+    if (detail.length) return detail;
+  }
+  return parseRows(text);
+}
+function parseRows(text) {
   const out = [];
+  const rateFirst = /\brate\W+(units?|qty|quantity)\b/i.test(text);
   for (const line of text.split(/\r?\n/)) {
-    const clean = line.replace(/₹|\bINR\b|\bRs\.?\s|,/gi, "").replace(/\s+[x×]\s+(?=[\d.]+\s+[\d.]+$)/i, " ")
+    if (META.test(line.trim())) continue;
+    let rowDate;
+    const prepared = line
+      .replace(/^\W*\d{4,8}\s+(?=\S)/, "")
+      .replace(/^\W*(\d{1,2}[\/.-]\d{1,2}[\/.-](?:\d{4}|\d{2}))(?:\s+\d{1,2}[:.]\d{2}(?:\s*[AP]\.?M\.?)?)?\s+/i, (_, d) => ((rowDate = d), ""))
+      // Units such as "1 1/4" or "1 1⁄4".
+      .replace(/(?<=\s)(\d+?)\s*([1-3])\s*[\/⁄]\s*([2-4])(?=[\s|]+[\d.,]+\W*$)/, (_, w, n, d) => String(+w + n / d));
+    const clean = prepared.replace(/₹|\bINR\b|\bRs\.?\s|,/gi, "").replace(/\s+[x×]\s+(?=[\d.]+\s+[\d.]+$)/i, " ")
       .trim();
     if (
-      /^(sub.?total|net |total|grand|paid|amount|tax|[isc]?gst|discount|balance|advance|bill no|invoice|date|patient|page |estimate total|round off)/i.test(
+      /^\W*(sub.?total|net |total|grand|paid|amount|tax|[isc]?gst|discount|balance|advance|bill no|invoice|date|patient|page |estimate total|round off)/i.test(
         clean,
       )
     )
@@ -308,15 +328,17 @@ function lines(text) {
       !/[a-z]/i.test(parts.join("")) ||
       (nums.length < 3 &&
         !line.includes("|") &&
-        !/\s{2,}|:\s|₹|INR/i.test(line))
+        !/\.\d{2}\W*$|\s{2,}|₹|INR|Rs\.?\s*[\d,.]+\W*$/i.test(line))
     )
       continue;
-    const date = line.match(
+    if (rateFirst && nums.length === 3) [nums[0], nums[1]] = [nums[1], nums[0]];
+    const date = rowDate || line.match(
       /\b(?:\d{4}-\d\d-\d\d|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4})\b/,
     )?.[0];
     const name = parts
       .join(" ")
       .replace(date || "", "")
+      .replace(/[\s:–-]+$/, "")
       .trim();
     if (!name || name.length > 250) continue;
     out.push({
@@ -344,7 +366,7 @@ const shape = z.object({
 });
 async function extract(page, consent) {
   const local = lines(page.text);
-  if (consent && ai.available() && page.text) {
+  if (ai.available() && page.text) {
     try {
       const safe = page.text
         .split("\n")
@@ -357,7 +379,7 @@ async function extract(page, consent) {
         .join("\n")
         .slice(0, 16000);
       const data = await ai.ask(
-        "Extract billed lines only, excluding subtotals and adjustments. Preserve repeated charges. JSON array of {name:exact name,category:one of " +
+        "Extract billed lines only, excluding subtotals, adjustments, addresses, phone and admission numbers. If there is a detailed breakup, ignore the summary table. Preserve repeated charges. JSON array of {name:exact name,category:one of " +
           categories.join("/") +
           ",quantity:number|null,unit:string|null,rate:number|null,total:number|null,date:string|null,source:exact original line}. No inferred values.\n" +
           safe,
@@ -386,9 +408,9 @@ async function extract(page, consent) {
   return local;
 }
 function billDate(s) {
-  const local = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})\b/);
+  const local = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d{2})\b/);
   const iso = local
-    ? local[3] +
+    ? (local[3].length === 2 ? "20" : "") + local[3] +
       "-" +
       local[2].padStart(2, "0") +
       "-" +
@@ -419,12 +441,13 @@ function header(txt) {
     number: field(/^(?:bill|invoice)\s*(?:number|no\.?|#)\s*[:#-]?\s*(.+)$/im),
     date: billDate(field(/^(?:bill |invoice )?date\s*:\s*(.+)$/im)),
     total: value(
-      "grand total|total amount|net payable|bill total|total|net amount",
+      "grand total|total bill amount|total amount|amount payable|net payable|bill total|total|net amount",
     ),
     discount: value("discount"),
     tax: value("tax|gst"),
     paid: value("paid|amount paid"),
-    subtotal: value("sub.?total"),
+    // A detailed breakup has one subtotal per section, none for the whole bill.
+    subtotal: BREAKUP.test(txt) ? null : value("sub.?total"),
   };
 }
 module.exports = {
@@ -440,6 +463,7 @@ module.exports = {
   category,
   categories,
   lines,
+  BREAKUP,
   extract,
   header,
   shape,

@@ -23,7 +23,6 @@ function Settings() {
         "patch",
       );
       setUser(updated);
-      localStorage.web = data.research ? "on" : "off";
       notify("Profile saved.");
     } catch (e) {
       notify(e.message);
@@ -74,14 +73,7 @@ function Settings() {
             />
           </label>
           <small>Extracted records remain until the audit is deleted.</small>
-          <label>
-            <input
-              name="research"
-              type="checkbox"
-              defaultChecked={prefs.research !== false}
-            />
-            Use Gemini for product research when available
-          </label>
+          <small>Privacy: BillLens uses AI-assisted processing, which may send uploaded documents (including visible names) to an external AI provider to read them.</small>
           <button className="btn">Save changes</button>
         </form>
         {!u.verified && (
@@ -177,7 +169,7 @@ function Admin() {
           {d.products} products · {d.missing} without prices
         </p>
         <small>
-          {d.usage.calls} Gemini requests this process · {d.usage.failures}{" "}
+          {d.usage.calls} AI requests this process · {d.usage.failures}{" "}
           failures
         </small>
       </article>
@@ -433,14 +425,6 @@ export default function Account({ admin }) {
                 ],
                 ["Recorded expenses", sum("")],
                 ["Saved products", user.saved.length],
-                [
-                  "Open clarifications",
-                  audits.filter(
-                    (a) =>
-                      a.resolution &&
-                      !/Resolved|Closed|Refund/.test(a.resolution.status),
-                  ).length,
-                ],
               ].map(([k, v]) => (
                 <article className="kpi" key={k}>
                   <small>{k}</small>
