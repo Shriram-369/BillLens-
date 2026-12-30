@@ -8,7 +8,10 @@ const available = () =>
     E.GEMINI_MODEL &&
     E.GEMINI_DOCUMENT_PROCESSING !== "false"
   );
+// Where live price lookups come from: "gemini" (Google Search grounding), "tavily" or "none".
+const provider = () => (E.LIVE_SEARCH_PROVIDER || "gemini").trim().toLowerCase();
 const web = () =>
+  provider() === "gemini" &&
   !!(
     E.GEMINI_API_KEY &&
     (E.GEMINI_SEARCH_MODEL || E.GEMINI_MODEL) &&
@@ -16,11 +19,14 @@ const web = () =>
   );
 const stats = { calls: 0, failures: 0 };
 let client;
-async function ask(prompt, { image, search, json } = {}) {
+async function ask(prompt, { image, search, json, extract } = {}) {
   const model =
-    (search ? E.GEMINI_SEARCH_MODEL : image ? E.GEMINI_VISION_MODEL : "") ||
+    (search ? E.GEMINI_SEARCH_MODEL : image ? E.GEMINI_VISION_MODEL : extract ? E.GEMINI_EXTRACT_MODEL : "") ||
     E.GEMINI_MODEL;
-  if (!model || !(search ? web() : available())) throw Error("Unavailable");
+  // Reading public web pages is not document processing, so it needs only a key.
+  const ready = search ? web() : extract ? !!E.GEMINI_API_KEY : available();
+  if (!model || !ready) throw Error("Unavailable");
+  if (extract) json = true;
   client ??= new GoogleGenAI({ apiKey: E.GEMINI_API_KEY });
   stats.calls++;
   try {
@@ -62,8 +68,6 @@ async function ask(prompt, { image, search, json } = {}) {
     throw e;
   }
 }
-const pending = new Map(),
-  recent = new Map();
 const clean = (s) =>
   s.length >= 3 &&
   s.length <= 200 &&
@@ -76,11 +80,8 @@ async function research(name) {
       facts: [],
       message: "Online research unavailable for this search.",
     };
-  const known = require("../catalogue/catalogue").resolve(name);
-  const cached = recent.get(name);
-  if (cached && cached.until > Date.now()) return cached.value;
-  if (pending.has(name)) return pending.get(name);
-  const job = (async () => {
+  // Search-grounded results are never cached or stored: every request is looked up again.
+  return (async () => {
     try {
       const response = await ask(
         "Search India for this exact medical product " +
@@ -90,9 +91,10 @@ async function research(name) {
       );
       const meta = response.candidates?.[0]?.groundingMetadata,
         facts = [];
-      for (const raw of (response.text || "").split("\n")) {
+      for (const raw of String(response.text || "").replace(/```[a-z]*/gi, "").split("\n")) {
         const [field, value, pack, price] = raw
           .trim()
+          .replace(/^[-*•\s]+|\*\*/g, "")
           .split("|")
           .map((x) => x.trim());
         if (
@@ -157,6 +159,7 @@ async function research(name) {
         facts,
         suggestions: meta?.searchEntryPoint?.renderedContent,
         message: facts.length ? "" : "No additional sourced details found.",
+        ok: true,
       };
     } catch {
       return {
@@ -165,19 +168,5 @@ async function research(name) {
       };
     }
   })();
-  pending.set(name, job);
-  try {
-    const value = await job;
-    if (known && value.facts.length) {
-      const seconds = value.facts.some((x) => x.field === "Offer")
-        ? +E.PRICE_CACHE_TTL_SECONDS || 21600
-        : +E.MEDICAL_INFO_CACHE_TTL_SECONDS || 604800;
-      if (recent.size >= 128) recent.delete(recent.keys().next().value);
-      recent.set(name, { value, until: Date.now() + seconds * 1000 });
-    }
-    return value;
-  } finally {
-    pending.delete(name);
-  }
 }
-module.exports = { stats, available, web, ask, research, clean };
+module.exports = { stats, available, web, provider, ask, research, clean };

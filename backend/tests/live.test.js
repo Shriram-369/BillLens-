@@ -8,6 +8,8 @@ test("only the same composition is offered, and only with sources", async () => 
   const r = await liveLookup("Dolo 650", null, reply(body));
   assert.deepEqual(r.alternatives.map((x) => x.name), ["Calpol 650 Tablet"]);
   assert.equal(r.primary.perUnit, 2);
+  assert.equal(r.ephemeral, true);
+  assert.equal(r.source, "live_web_lookup");
   await assert.rejects(liveLookup("Dolo 650", null, reply(body, [])));
   await assert.rejects(liveLookup("Paracetamol 500 mg", null, reply(body)));
   assert.notEqual(compositionKey(med("A Tablet", "650mg")), compositionKey(med("A SR Tablet", "650mg")));

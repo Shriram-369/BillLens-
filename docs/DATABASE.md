@@ -11,7 +11,9 @@ Use a new database. Collections follow Mongoose naming. See backend/models.js fo
 | FamilyProfile and Expense | Owner-bound household labels and manually entered costs |
 | MedicalProduct | Custom catalogue record keyed by stable imported ID, optional barcode and active flag |
 | ReferencePrice | Per-key reference, offer or package terms |
-| ProductRequest and AdminActivity | Catalogue review queue and import counts |
+| ProductRequest | Missing-search queue: query, normalizedQuery, requestCount, status, lastRequestedAt. No AI or web output |
+| ProductReport | Notes users write through Report a problem. Older notes stay in the productrequests collection and are still listed |
+| AdminActivity | Import counts |
 
 Audit items and findings are embedded to keep a completed revision together. Source pages remain separate. An original file can expire while extracted text stays in MongoDB. Delete the audit to remove both. Family deletion unassigns bills and expenses. Account export contains structured account records, excluding credentials, session tokens and original binaries. Catalogue requests are submitted independently of account history.
 

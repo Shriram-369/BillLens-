@@ -41,6 +41,10 @@ Default base URL is http://localhost:5000/api. Send credentials and the header `
 | DELETE /saved-products/:key | Unsave a listing |
 | GET /admin/dashboard, /admin/usage | Verified administrator only |
 | POST /admin/datasets/import | Multipart file and preview=true for validation |
-| PATCH /admin/products/:key, /admin/requests/:id | Product or review status |
+| PATCH /admin/products/:key | Product status |
+| POST /products/missing | Public. Body {query}. Counts the search only when the catalogue has no match |
+| GET /admin/requests?status=pending | Missing product queue, highest requestCount first |
+| PATCH /admin/requests/:id | pending, added or dismissed |
+| PATCH /admin/reports/:id | Problem report status |
 
 The integration test in tests/e2e.mjs is an executable client example. Use the sessionId UUID throughout. Database IDs are also accepted on audit routes. Failed ownership checks return 404 and stale corrections return 409.

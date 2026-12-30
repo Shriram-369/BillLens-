@@ -217,19 +217,54 @@ function Admin() {
         ))}
       </article>
       <article>
-        <h2>Product requests</h2>
+        <h2>Missing product queue</h2>
+        <p>
+          Searches with no catalogue match, most requested first. Verify against{" "}
+          <a className="link" href="https://janaushadhi.gov.in/product-portfolio/product-mrp-list" target="_blank" rel="noreferrer">Jan Aushadhi</a>{" "}
+          or{" "}
+          <a className="link" href="https://nppaipdms.gov.in/NPPA/PharmaSahiDaam/searchMedicine" target="_blank" rel="noreferrer">NPPA</a>
+          , import the verified record above, then mark it added.
+        </p>
+        {!d.requests.length && <p>No pending requests.</p>}
         {d.requests.map((r) => (
+          <div className="row my-3" key={r._id}>
+            <div>
+              <b className="break-words">{r.query}</b>
+              <small className="block">
+                {r.requestCount} search{r.requestCount === 1 ? "" : "es"} · last {r.lastRequestedAt.slice(0, 10)}
+              </small>
+            </div>
+            <div className="actions">
+              {[["added", "Mark added"], ["dismissed", "Dismiss"]].map(([status, label]) => (
+                <button
+                  key={status}
+                  className="secondary"
+                  aria-label={label + ": " + r.query}
+                  onClick={() =>
+                    api("/admin/requests/" + r._id, { status }, "patch")
+                      .then(reload)
+                      .catch((e) => notify(e.message))
+                  }
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </article>
+      <article>
+        <h2>Problem reports</h2>
+        {!d.reports.length && <p>No reports.</p>}
+        {d.reports.map((r) => (
           <div className="my-4" key={r._id}>
             <b>{r.name}</b>
             <p>{r.note}</p>
             <select
+              aria-label={"Status of report on " + r.name}
               value={r.status}
               onChange={(e) =>
-                api(
-                  "/admin/requests/" + r._id,
-                  { status: e.target.value },
-                  "patch",
-                )
+                api("/admin/reports/" + r._id, { status: e.target.value }, "patch")
                   .then(reload)
                   .catch((e) => notify(e.message))
               }

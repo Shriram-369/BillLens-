@@ -2,6 +2,7 @@
 // Google's terms do not allow caching or building a database from Search-grounded results.
 const cat = require("./catalogue");
 const ai = require("../gemini/ai");
+const tavily = require("./tavilyLookup");
 const { z } = require("../../utils/lib");
 
 const FORMS = ["tablet", "capsule", "syrup", "suspension", "injection", "cream", "ointment", "gel", "drops", "inhaler"];
@@ -63,21 +64,32 @@ const PROMPT = (q) => `Indian pharmaceutical market lookup for: ${JSON.stringify
 {"primary":{"name","composition","form","pack","unitsPerPack","manufacturer","mrp"},"alternatives":[same shape, up to 3 popular Indian brands],"janAushadhi":same shape or null}
 composition must be written as "Ingredient (650mg) + Ingredient (5mg)". Alternatives and janAushadhi (PMBJP) must have exactly the same ingredients, strengths, dosage form and release type. mrp is the Indian MRP in rupees for the pack as a number. Use null for anything your sources do not state. Never estimate a price.`;
 
+// Marks a response as display-only. Nothing carrying this tag may be saved.
+const EPHEMERAL = Object.freeze({ ephemeral: true, source: "live_web_lookup" });
+
+const noMatch = (why) => Object.assign(Error(why), { code: "NO_MATCH" });
+const view = (x, jan = false) => ({
+  ...row({ ...x, key: (jan ? "ja-live:" : "live:") + x.name, price: x.mrp, count: x.unitsPerPack }), live: true,
+});
+// A different strength from the local match or from the search text is rejected.
+function matching(primary, query, local) {
+  const key = compositionKey(primary);
+  const numbers = String(query).match(/\d+(?:\.\d+)?(?=\s*(?:mg|mcg)\b)/gi) || [];
+  if (!key || (local?.key && local.key !== key) || !numbers.every((n) => key.includes(`:${n}m`)))
+    throw noMatch("Uncertain match");
+  return key;
+}
+
 async function liveLookup(query, local, ask = ai.ask) {
   const response = await ask(PROMPT(query), { search: true });
   const grounding = response.candidates?.[0]?.groundingMetadata;
   const sources = (grounding?.groundingChunks || []).map((c) => c.web).filter((w) => /^https:\/\//.test(w?.uri || ""));
-  if (!sources.length) throw Error("No sources");
+  if (!sources.length) throw noMatch("No sources");
   const text = String(response.text);
   const data = Reply.parse(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)));
-  const key = compositionKey(data.primary);
-  // A different strength from the local match or from the search text is rejected.
-  const numbers = String(query).match(/\d+(?:\.\d+)?(?=\s*(?:mg|mcg)\b)/gi) || [];
-  if (!key || (local?.key && local.key !== key) || !numbers.every((n) => key.includes(`:${n}m`))) throw Error("Uncertain match");
-  const view = (x, jan = false) => ({
-    ...row({ ...x, key: (jan ? "ja-live:" : "live:") + x.name, price: x.mrp, count: x.unitsPerPack }), live: true,
-  });
+  const key = matching(data.primary, query, local);
   return {
+    ...EPHEMERAL,
     primary: view(data.primary),
     alternatives: [
       ...(data.janAushadhi && compositionKey(data.janAushadhi) === key ? [view(data.janAushadhi, true)] : []),
@@ -89,4 +101,52 @@ async function liveLookup(query, local, ask = ai.ask) {
   };
 }
 
-module.exports = { compositionKey, localGroup, liveLookup };
+async function tavilyLookup(query, local, ask = ai.ask, get) {
+  const { items, pages } = await tavily.read(query, ask, get);
+  const primary = items[0];
+  const word = String(query).toLowerCase().split(/[^a-z]+/).find((w) => w.length > 2);
+  if (!primary || (word && !`${primary.name} ${primary.composition}`.toLowerCase().includes(word)))
+    throw noMatch("No confirmed price");
+  const key = matching(primary, query, local);
+  const others = items.slice(1).filter((x) => compositionKey(x) === key && x.name !== primary.name).slice(0, 4);
+  const used = [...new Set([primary, ...others].map((x) => x.source))];
+  return {
+    ...EPHEMERAL,
+    primary: view(primary),
+    // Jan Aushadhi is labelled only when its own site is the source.
+    alternatives: others.map((x) => view(x, new URL(pages[x.source].url).hostname.endsWith("janaushadhi.gov.in"))),
+    sources: used.map((i) => ({ title: pages[i].title, url: pages[i].url })),
+    suggestions: "",
+    checkedAt: new Date().toISOString(),
+  };
+}
+
+function enabled() {
+  if (ai.provider() === "tavily") return !!(process.env.TAVILY_API_KEY && process.env.GEMINI_API_KEY);
+  return ai.web();
+}
+const lookup = (query, local) => (ai.provider() === "tavily" ? tavilyLookup : liveLookup)(query, local);
+// What to tell the user when a lookup fails. Details stay in the server log.
+function failure(e) {
+  if (e.code === "NO_MATCH") return "No confirmed live price was found.";
+  if ([429, 432, 433].includes(e.status) || /RESOURCE_EXHAUSTED/.test(e.message))
+    return "Live price lookup has reached its usage limit.";
+  return "Live price lookup is temporarily unavailable.";
+}
+
+// Never throws: a missing key, rate limit or timeout is reported as "unavailable".
+async function researchProduct(name, research = ai.research) {
+  const result = await research(String(name).slice(0, 200)).catch(() => null);
+  const facts = result?.facts || [];
+  const ok = !!(result?.ok || facts.length);
+  return {
+    status: ok ? "ok" : "unavailable",
+    facts,
+    sources: [...new Map(facts.map((f) => [f.url, { title: f.site, url: f.url }])).values()],
+    suggestions: result?.suggestions || "",
+    message: ok ? result.message || "" : "Live web check unavailable.",
+  };
+}
+
+module.exports = {
+  researchProduct, compositionKey, localGroup, liveLookup, tavilyLookup, lookup, enabled, failure, EPHEMERAL };

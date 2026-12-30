@@ -2,7 +2,7 @@ const router = require("express").Router(),
   cat = require("../services/catalogue/catalogue"),
   ai = require("../services/gemini/ai"),
   reader = require("../services/extraction/reader");
-const { Request, Product, Log, Rate, Audit, User } = require("../models/models"),
+const { Request, Report, Product, Log, Rate, Audit, User } = require("../models/models"),
   { admin, auth } = require("./auth");
 const { z, oid, text, day, amount, fail, round } = require("../utils/lib");
 const { parse } = require("csv-parse/sync");
@@ -26,7 +26,11 @@ router.post(
   ["/products/research", "/prices/web-search"],
   throttle,
   async (req, res) => {
-    res.json(await ai.research(text.max(200).parse(req.body.name)));
+    res.set("Cache-Control", "no-store");
+    res.json({
+      ...(await intelligence.researchProduct(text.parse(req.body.name))),
+      ...intelligence.EPHEMERAL,
+    });
   },
 );
 router.post(["/products/compare", "/prices/compare"], (req, res) => {
@@ -38,20 +42,48 @@ router.post("/products/live", throttle, async (req, res) => {
   const name = text.max(120).parse(req.body.name);
   if (!ai.clean(name)) fail("Enter a medicine name only.");
   const local = intelligence.localGroup(name);
-  // Only the search text is queued, for an administrator to verify and add.
-  if (!local.primary)
-    await Request.updateOne(
-      { name, status: "Pending" },
-      { $setOnInsert: { note: "Not in catalogue. Verify against official sources before adding." } },
-      { upsert: true },
-    ).catch(() => {});
+  res.set("Cache-Control", "no-store");
+  if (!intelligence.enabled())
+    return res.json({ ...intelligence.EPHEMERAL, message: "Live price lookup is turned off." });
   try {
-    res.json(await intelligence.liveLookup(name, local));
+    res.json(await intelligence.lookup(name, local));
   } catch (e) {
     console.error("Live price lookup failed:", e.message);
-    res.json({ message: "Live price lookup is temporarily unavailable." });
+    res.json({ ...intelligence.EPHEMERAL, message: intelligence.failure(e) });
   }
 });
+// A Check Price search with no local match. The server confirms there is none,
+// then counts the user's own words. The request body carries nothing else.
+router.post(
+  "/products/missing",
+  rateLimit({ windowMs: 3600000, limit: 60 }),
+  async (req, res) => {
+    const query = text.max(120).parse(req.body.query);
+    const normalizedQuery = cat.canonical(query);
+    if (
+      !ai.clean(query) ||
+      !normalizedQuery ||
+      cat.search(query, 1).length ||
+      intelligence.localGroup(query).primary
+    )
+      return res.json({ queued: false });
+    const count = () =>
+      Request.updateOne(
+        { normalizedQuery },
+        {
+          $inc: { requestCount: 1 },
+          $set: { lastRequestedAt: new Date() },
+          $setOnInsert: { query, status: "pending" },
+        },
+        { upsert: true },
+      );
+    // Two first-time searches can race on the unique index; the retry increments.
+    await count().catch((e) => (e.code === 11000 ? count() : Promise.reject(e)));
+    // Marked as added but still not found by this wording: show it to admins again.
+    await Request.updateOne({ normalizedQuery, status: "added" }, { $set: { status: "pending" } });
+    res.json({ queued: true });
+  },
+);
 router.post(
   ["/products/report", "/products/request"],
   throttle,
@@ -59,7 +91,7 @@ router.post(
     const name = text.parse(req.body.name);
     if (!ai.clean(name) || !ai.clean(req.body.note || ""))
       fail("Enter a product name only.");
-    await Request.create({
+    await Report.create({
       name,
       note: text.max(600).parse(req.body.note),
       status: "Pending",
@@ -198,7 +230,10 @@ router.get(["/pharmacies/nearby", "/pharmacies/search"], (req, res) => {
           z.coerce.number().min(-180).max(180).parse(lng),
         ]
       : null;
-  res.json(cat.nearby(coords ? "" : text.parse(q), coords));
+  const area = coords ? "" : text.max(60).parse(q).trim();
+  if (/^\d+$/.test(area) && !/^[1-9][0-9]{5}$/.test(area))
+    return res.status(400).json({ error: "Please enter a valid 6-digit Indian PIN code (e.g., 411005) or a city/locality name." });
+  res.json(cat.nearby(area, coords));
 });
 router.get("/pharmacies/:id", (req, res) =>
   res.json(
@@ -221,6 +256,22 @@ for (const [route, field] of Object.entries({
 router.use("/admin", auth, (req, res, next) =>
   admin(req.user) ? next() : fail("Administrator access required.", 403),
 );
+const queued = { normalizedQuery: { $exists: true } };
+const queue = (status) =>
+  Request.find({ ...queued, status })
+    .sort({ requestCount: -1, lastRequestedAt: -1 })
+    .limit(200)
+    .lean();
+// Notes saved before the queue existed live in the same collection; keep showing them.
+const reports = async () =>
+  [
+    ...(await Report.find().sort({ createdAt: -1 }).limit(100).lean()),
+    ...(await Request.collection
+      .find({ normalizedQuery: { $exists: false } })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .toArray()),
+  ];
 router.get(["/admin/dashboard", "/admin/datasets"], async (req, res) =>
   res.json({
     users: await User.countDocuments(),
@@ -230,7 +281,8 @@ router.get(["/admin/dashboard", "/admin/datasets"], async (req, res) =>
     missing:
       cat.brandCount + [...cat.all.values()].filter((p) => !p.price).length,
     logs: await Log.find().sort({ createdAt: -1 }).limit(20),
-    requests: await Request.find().sort({ createdAt: -1 }).limit(100),
+    requests: await queue("pending"),
+    reports: await reports(),
     custom: await Product.find().limit(100),
     usage: ai.stats,
   }),
@@ -240,21 +292,28 @@ router.get("/admin/products", async (req, res) =>
   res.json(await Product.find().limit(200)),
 );
 router.get("/admin/requests", async (req, res) =>
-  res.json(await Request.find().limit(200)),
-);
-router.patch("/admin/requests/:id", async (req, res) =>
   res.json(
-    await Request.findByIdAndUpdate(
-      oid.parse(req.params.id),
-      {
-        status: z
-          .enum(["Reviewed", "Rejected", "Published"])
-          .parse(req.body.status),
-      },
-      { new: true },
-    ),
+    await queue(z.enum(["pending", "added", "dismissed"]).default("pending").parse(req.query.status)),
   ),
 );
+router.patch("/admin/requests/:id", async (req, res) => {
+  const row = await Request.findOneAndUpdate(
+    { _id: oid.parse(req.params.id), ...queued },
+    { $set: { status: z.enum(["pending", "added", "dismissed"]).parse(req.body.status) } },
+    { new: true },
+  );
+  res.json(row || fail("Unknown request.", 404));
+});
+router.patch("/admin/reports/:id", async (req, res) => {
+  const id = oid.parse(req.params.id),
+    status = z.enum(["Pending", "Reviewed", "Rejected", "Published"]).parse(req.body.status);
+  if (!(await Report.findByIdAndUpdate(id, { status })))
+    await Request.collection.updateOne(
+      { _id: new (require("mongoose").Types.ObjectId)(id), normalizedQuery: { $exists: false } },
+      { $set: { status } },
+    );
+  res.json({ ok: true });
+});
 const product = z.object({
   key: z.string().regex(/^custom-[a-z0-9-]+$/),
   name: text,

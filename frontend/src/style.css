@@ -798,3 +798,28 @@ nav a:focus-visible { outline: 2px solid transparent; box-shadow: inset 0 0 0 2p
 @keyframes dl-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @media (prefers-reduced-motion: reduce) { .dl * { animation: none !important; transition: none !important; } }
 .dl-body .dl-text { color: inherit; }
+
+.badge.normal-case { display: inline-block; text-transform: none; margin-bottom: 6px; }
+.pd-card { border: 1px solid #e2e8f0; border-radius: 0.75rem; background: #fff; padding: 1.25rem; }
+.dark .pd-card { border-color: rgb(51 65 85 / 0.8); background: rgb(15 23 42 / 0.6); }
+.pd-title { display: flex; align-items: center; gap: 0.5rem; }
+.pd-title svg { color: #0f766e; }
+.pd-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.pd-chip { display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.375rem 0.75rem; border: 1px solid #e2e8f0; border-radius: 0.5rem; background: #f8fafc; font-size: 0.875rem; font-weight: 500; }
+.pd-chip:hover, .pd-chip:focus-visible { border-color: #0f766e; }
+.dark .pd-chip { border-color: #334155; background: #1e293b; }
+.pd-note, .pd-badge { align-self: flex-start; padding: 0.15rem 0.6rem; border-radius: 1rem; font-size: 0.75rem; background: rgb(148 163 184 / 0.18); }
+.pd-badge { background: rgb(15 118 110 / 0.16); font-weight: 600; }
+.pd-pill { display: inline-flex; align-self: flex-start; align-items: center; gap: 0.5rem; padding: 0.4rem 0.9rem; border-radius: 1rem; background: rgb(148 163 184 / 0.18); font-size: 0.875rem; }
+.pd-refresh { display: inline-flex; padding: 0.25rem; border-radius: 50%; color: #0f766e; }
+.pd-join { display: flex; }
+.pd-join input { flex: 1; min-width: 0; margin: 0; border-radius: 0.5rem 0 0 0.5rem; }
+.pd-join button { border-radius: 0 0.5rem 0.5rem 0; white-space: nowrap; }
+.pd-error { color: #dc2626; font-size: 0.875rem; }
+.pd-store { display: flex; flex-direction: column; gap: 0.3rem; padding: 0.75rem; border: 1px solid rgb(148 163 184 / 0.35); border-radius: 0.5rem; }
+.pd-acc > summary { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; cursor: pointer; list-style: none; font-weight: 600; }
+.pd-acc > summary::-webkit-details-marker { display: none; }
+.pd-acc > summary svg { transition: transform 0.2s; }
+.pd-acc[open] > summary > svg { transform: rotate(180deg); }
+.pd-note, .pd-badge, .pd-pill { justify-self: start; width: fit-content; }
+.pd-note, .pd-badge, .pd-pill { justify-self: start; width: fit-content; }

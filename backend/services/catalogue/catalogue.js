@@ -404,7 +404,16 @@ function nearby(q, coords) {
     )
       result.push({ code, city, state, pin, address, km });
   }
+  let match = "direct";
+  if (!result.length && /^[1-9][0-9]{5}$/.test(q)) {
+    for (const [code, state, city, pin, address] of directory.rows)
+      if (String(pin).startsWith(q.slice(0, 3))) result.push({ code, city, state, pin, address, km: null });
+    result.sort((a, b) => Math.abs(a.pin - q) - Math.abs(b.pin - q));
+    if (result.length) match = "district";
+  }
   return {
+    match,
+    locator: "https://janaushadhi.gov.in/",
     date: directory.asOf,
     stores: result.sort((a, b) => (a.km ?? 99) - (b.km ?? 99)).slice(0, 12),
   };

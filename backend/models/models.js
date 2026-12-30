@@ -98,7 +98,23 @@ const Product = model("MedicalProduct", {
   active: Boolean,
   details: M,
 });
-const Request = model("ProductRequest", {
+// Search terms with no catalogue match. Only what the user typed and how often:
+// never anything returned by AI or a live web lookup.
+const requestSchema = new m.Schema(
+  {
+    query: String,
+    normalizedQuery: String,
+    requestCount: Number,
+    status: { type: String, enum: ["pending", "added", "dismissed"] },
+    lastRequestedAt: Date,
+  },
+  { versionKey: false },
+);
+requestSchema.index({ normalizedQuery: 1 }, { unique: true, sparse: true });
+requestSchema.index({ status: 1, requestCount: -1 });
+const Request = m.model("ProductRequest", requestSchema);
+// Notes a user writes through "Report a problem or request a product".
+const Report = model("ProductReport", {
   name: String,
   note: String,
   status: String,
@@ -117,6 +133,7 @@ module.exports = {
   Expense,
   Product,
   Request,
+  Report,
   Log,
   Rate,
 };

@@ -121,6 +121,20 @@ function Compare({ keys }) {
     </div>
   );
 }
+// Sends only the typed words; the server decides whether they are really missing.
+function Queued({ query }) {
+  const [queued, set] = useState(false);
+  useEffect(() => {
+    api("/products/missing", { query })
+      .then((r) => set(r.queued))
+      .catch(() => {});
+  }, [query]);
+  return queued ? (
+    <p role="status">
+      <small>Not in our catalogue yet. Your search words have been queued so the team can verify and add it.</small>
+    </p>
+  ) : null;
+}
 export default function Products() {
   const path = useLocation().pathname.split("/")[2],
     nav = useNavigate(),
@@ -314,6 +328,7 @@ export default function Products() {
         ) : (
           <article>
             <h2>No local match for “{query}”</h2>
+            <Queued key={query} query={query} />
             <ProductInfo key={query} name={query} />
           </article>
         ))}

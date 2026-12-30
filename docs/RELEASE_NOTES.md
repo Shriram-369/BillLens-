@@ -1,3 +1,17 @@
+# Tavily live lookup option
+
+- LIVE_SEARCH_PROVIDER selects gemini (default), tavily or none.
+- Tavily results are read by an ordinary Gemini call and checked against the page text. Nothing is stored.
+- Usage limits and a switched-off lookup now show their own messages.
+
+# Live lookup and missing product queue
+
+- Search-grounded results are display only, tagged ephemeral and sent with no-store. The server memory cache for them is removed, along with its two CACHE_TTL settings.
+- Searches with no catalogue match are counted in an admin queue that holds only the search words.
+- Check Price labels catalogue records and live results separately.
+- Problem reports moved to their own collection. Existing records are kept; no migration is needed.
+- A request count is a count of searches, not of different people.
+
 # Check Price polish
 
 - Cleaner active tab and keyboard focus ring, a lighter Prescription Cost Estimator card and a clearer scan row.
