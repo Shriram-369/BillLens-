@@ -1,71 +1,198 @@
 import LivePrices from "./LivePrices";
-import DynamicLoader from "./components/common/DynamicLoader";
-import Upload from "./Upload";
+import DropZone, { FileRow } from "./Upload";
 import Prescription from "./Prescription";
 import { useEffect, useState } from "react";
 import {
   Link,
+  Navigate,
   useLocation,
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
-import { Camera, ChevronDown, FileText } from "lucide-react";
-import { api, useApp, useLoad, money, fileData } from "./api";
+import { Camera, ChevronDown, FileText, Search } from "lucide-react";
+import { api, useLoad, money, fileData } from "./api";
 import ProductInfo, { ProductCard } from "./ProductInfo";
-function Scan({ rx }) {
-  const { health } = useApp();
-  const [busy, setBusy] = useState(false),
+// Label or barcode: choose a picture, check the preview, then search.
+function Scan() {
+  const [file, setFile] = useState(null),
+    [busy, setBusy] = useState(false),
     [data, set] = useState(),
-    [error, err] = useState(""),
-    [estimate, price] = useState();
-  const send = async (file) => {
-    if (!file) return;
+    [error, err] = useState("");
+  const choose = ([f]) => {
+    set(undefined);
+    err("");
+    if (!["image/jpeg", "image/png", "image/webp"].includes(f.type)) return err("Choose a JPG, PNG or WebP picture.");
+    setFile(f);
+  };
+  const send = async () => {
     setBusy(true);
     err("");
-    set(null);
-    price(null);
+    set(undefined);
     try {
-      set(
-        await api(
-          rx ? "/prescriptions/scan" : "/products/scan",
-          fileData(file),
-        ),
-      );
+      set(await api("/products/scan", fileData(file)));
     } catch (e) {
       err(e.message);
     } finally {
       setBusy(false);
     }
   };
-  function update(i, field, value) {
-    set({
-      ...data,
-      lines: data.lines.map((x, j) => (i === j ? { ...x, [field]: value } : x)),
-    });
-    price(null);
-  }
-  const valid = data?.lines.filter((l) => l.key && l.quantity > 0);
   return (
     <div className="stack">
-      {busy && !rx ? (
-        <div className="rounded-xl border-2 border-dashed border-[#0F766E]">
-          <DynamicLoader mode="package" size="inline" />
-        </div>
+      {!file ? (
+        <DropZone compact onFiles={choose} accept="image/jpeg,image/png,image/webp" label="Drop a label or barcode photo here, or browse" hint="JPG, PNG, WebP" />
       ) : (
-        <Upload onFile={send} disabled={busy} />
+        <FileRow
+          file={file}
+          onRemove={
+            busy
+              ? null
+              : () => {
+                  setFile(null);
+                  set(undefined);
+                  err("");
+                }
+          }
+        >
+          <button type="button" className="btn" disabled={busy} onClick={send}>
+            {busy && <span className="spinner" aria-hidden="true" />}
+            {busy ? "Reading…" : "Search"}
+          </button>
+        </FileRow>
       )}
-      {busy && rx && <DynamicLoader mode="prescription" />}
       {error && <p role="alert">{error}</p>}
-      {data && rx && <Prescription key={data.raw} lines={data.lines.map((l) => ({ ...l, product: l.choices.find((c) => c.key === l.key)?.name }))} />}
-      {data && !rx && (
+      {data && (
         <>
           <p>
             {[data.code && "Code " + data.code, data.mrp && "MRP ₹" + data.mrp, data.batch && "Batch " + data.batch, data.expiry && "Expiry " + data.expiry].filter(Boolean).join(" · ")}
           </p>
           {!data.choices.length && <p>No confident match. Try a clearer label or search by name.</p>}
-          {data.choices.map((p) => <ProductCard key={p.key} p={p} />)}
+          <div className="grid sm:grid-cols-2 gap-4">
+            {data.choices.map((p) => <ProductCard key={p.key} p={p} />)}
+          </div>
         </>
       )}
+    </div>
+  );
+}
+function SearchBar({ input, change, run, busy, hints }) {
+  return (
+    <div className="search-wrap">
+      <form
+        className="search-bar"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (input.trim()) run(input.trim());
+        }}
+      >
+        <Search aria-hidden="true" />
+        <input
+          required
+          maxLength={160}
+          aria-label="Search products"
+          value={input}
+          onChange={(e) => change(e.target.value)}
+          placeholder="Dolo 650, gloves, IV cannula…"
+        />
+        <button className="btn">
+          {busy && <span className="spinner" aria-hidden="true" />}
+          Search
+        </button>
+      </form>
+      {hints?.length > 0 && (
+        <ul className="hints">
+          {hints.map((p) => (
+            <li key={p.key}>
+              <Link to={"/check-price/product/" + p.key}>{p.name}</Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+function Results({ query, input, change, run, hints }) {
+  const nav = useNavigate();
+  const [selected, pick] = useState([]),
+    [kind, setKind] = useState(""),
+    [sort, setSort] = useState(""),
+    [looking, setLooking] = useState(false);
+  const { data, error } = useLoad("/products/search?q=" + encodeURIComponent(query));
+  const unit = (p) => (p.price ? p.price : Infinity);
+  const shown = (data || [])
+    .filter((p) => !kind || (kind === "priced" ? p.price : p.kind === kind))
+    .sort((x, y) => (sort === "price" ? unit(x) - unit(y) : sort === "name" ? x.name.localeCompare(y.name) : 0));
+  return (
+    <div className="stack max-w-5xl mx-auto">
+      <Link to="/check-price" className="link justify-self-start">
+        ← Back to Check Price
+      </Link>
+      <SearchBar input={input} change={change} run={run} busy={looking || (!data && !error)} hints={hints} />
+      <div className="row">
+        <h1>Results for “{query}”</h1>
+        <div className="flex gap-2">
+          <select aria-label="Filter results" value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">All results</option>
+            <option value="Medicine">Medicines</option>
+            <option value="Supply">Supplies</option>
+            <option value="priced">With a current price</option>
+          </select>
+          <select aria-label="Sort results" value={sort} onChange={(e) => setSort(e.target.value)}>
+            <option value="">Best match</option>
+            <option value="price">Pack price: low to high</option>
+            <option value="name">Name A–Z</option>
+          </select>
+        </div>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {selected.length > 0 && (
+        <div className="row">
+          <button className="link" onClick={() => pick([])}>
+            Clear selection
+          </button>
+          <button
+            className="btn"
+            disabled={selected.length < 2}
+            onClick={() => nav("/check-price/compare?" + selected.map((k) => "id=" + k).join("&"))}
+          >
+            Compare ({selected.length}/3)
+          </button>
+        </div>
+      )}
+      <LivePrices key={query} query={query} onBusy={setLooking} />
+      {!data && !error && (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4" aria-hidden="true">
+          {[0, 1, 2].map((i) => (
+            <div className="skeleton h-36" key={i} />
+          ))}
+        </div>
+      )}
+      {data &&
+        (data.length ? (
+          <>
+            <h2>Catalogue matches</h2>
+            {!shown.length && <p role="status">No results match this filter.</p>}
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {shown.map((p) => (
+                <ProductCard key={p.key} p={p}>
+                  <button
+                    className="link"
+                    disabled={selected.length >= 3 && !selected.includes(p.key)}
+                    onClick={() => pick(selected.includes(p.key) ? selected.filter((k) => k !== p.key) : [...selected, p.key])}
+                  >
+                    {selected.includes(p.key) ? "✓ Selected" : "+ Compare"}
+                  </button>
+                </ProductCard>
+              ))}
+            </div>
+          </>
+        ) : (
+          <article>
+            <h2>No local match for “{query}”</h2>
+            <Queued key={"queued-" + query} query={query} />
+            <ProductInfo key={"info-" + query} name={query} />
+          </article>
+        ))}
     </div>
   );
 }
@@ -138,15 +265,10 @@ function Queued({ query }) {
 export default function Products() {
   const path = useLocation().pathname.split("/")[2],
     nav = useNavigate(),
-    [params, set] = useSearchParams(),
+    [params] = useSearchParams(),
     query = params.get("q") || "";
   const [input, change] = useState(query),
-    [suggest, update] = useState(""),
-    [selected, pick] = useState([]);
-  const { health, user } = useApp();
-  const { data, error } = useLoad(
-    query ? "/products/search?q=" + encodeURIComponent(query) : null,
-  );
+    [suggest, update] = useState("");
   const { data: hints } = useLoad(
     suggest && suggest !== query
       ? "/products/suggest?q=" + encodeURIComponent(suggest)
@@ -183,84 +305,53 @@ export default function Products() {
     );
   if (path === "prescription")
     return (
-      <div className="max-w-3xl mx-auto">
+      <div className="max-w-5xl mx-auto stack">
         {back}
-        <article>
+        <div>
           <h1>Prescription cost estimator</h1>
-          <p>
-            Upload or take a photo of your prescription.
-          </p>
-          <Scan rx />
-        </article>
+          <p>Add a photo or PDF of your prescription, then check the names that were read.</p>
+        </div>
+        <Prescription />
       </div>
     );
   const run = (q) => {
     change(q);
-    set({ q });
+    update("");
+    nav("/check-price/results?q=" + encodeURIComponent(q));
   };
+  const shownHints = suggest && suggest === input.trim() && input.trim() !== query ? hints : null;
+  if (path === "results")
+    return query ? (
+      <Results key={query} query={query} input={input} change={change} run={run} hints={shownHints} />
+    ) : (
+      <Navigate to="/check-price" replace />
+    );
+  // Older links carried the search on the home view.
+  if (query) return <Navigate to={"/check-price/results?q=" + encodeURIComponent(query)} replace />;
   return (
-    <div className="stack max-w-5xl mx-auto">
+    <div className="stack max-w-3xl mx-auto">
       <div>
         <h1>Check Price</h1>
         <p>Search by brand, ingredient, product, size or barcode.</p>
       </div>
-      <article className="stack">
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            run(input.trim());
-          }}
-        >
-          <input
-            required
-            maxLength={160}
-            aria-label="Search products"
-            value={input}
-            onChange={(e) => change(e.target.value)}
-            placeholder="Dolo 650, gloves, IV cannula…"
-          />
-          <button className="btn">Search</button>
-        </form>
-        {hints?.length > 0 && (
-          <div className="grid gap-2">
-            {hints.map((p) => (
-              <Link
-                className="hover:underline"
-                key={p.key}
-                to={"/check-price/product/" + p.key}
-              >
-                {p.name}
-              </Link>
-            ))}
-          </div>
-        )}
-        <div className="actions">
-          {[
-            "Dolo 650",
-            "PCM",
-            "ORS",
-            "Sterile gloves",
-            "Crepe bandage",
-            "IV cannula 20G",
-          ].map((q) => (
-            <button key={q} className="chip" onClick={() => run(q)}>
-              {q}
-            </button>
-          ))}
+      <SearchBar input={input} change={change} run={run} hints={shownHints} />
+      <div className="actions">
+        {["Dolo 650", "PCM", "ORS", "Sterile gloves", "Crepe bandage", "IV cannula 20G"].map((q) => (
+          <button key={q} className="chip" onClick={() => run(q)}>
+            {q}
+          </button>
+        ))}
+      </div>
+      <details className="group scan">
+        <summary className="flex items-center gap-3 py-2">
+          <Camera aria-hidden="true" className="text-[#0F766E] dark:text-teal-300" />
+          <span>Scan a label or barcode</span>
+          <ChevronDown aria-hidden="true" className="ml-auto transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="mt-3">
+          <Scan />
         </div>
-        <details className="group scan">
-          <summary className="flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 hover:border-[#0F766E] hover:bg-teal-50/70 dark:hover:bg-slate-800">
-            <Camera aria-hidden="true" className="text-[#0F766E] dark:text-teal-300" />
-            <span>Scan a label or barcode</span>
-            <small className="ml-auto text-right">Photo or barcode</small>
-            <ChevronDown aria-hidden="true" className="transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="mt-3">
-            <Scan />
-          </div>
-        </details>
-      </article>
+      </details>
       <Link
         to="/check-price/prescription"
         aria-label="Prescription Cost Estimator: estimate cost from a prescription"
@@ -279,59 +370,6 @@ export default function Products() {
           Estimate Cost <span aria-hidden="true">→</span>
         </span>
       </Link>
-      {error && <p role="alert">{error}</p>}
-      {selected.length > 0 && (
-        <div className="row">
-          <button className="link" onClick={() => pick([])}>
-            Clear selection
-          </button>
-          <button
-            className="btn"
-            disabled={selected.length < 2}
-            onClick={() =>
-              nav(
-                "/check-price/compare?" +
-                  selected.map((k) => "id=" + k).join("&"),
-              )
-            }
-          >
-            Compare ({selected.length}/3)
-          </button>
-        </div>
-      )}
-      {query && <LivePrices key={query} query={query} />}
-      {query &&
-        data &&
-        (data.length ? (
-          <>
-            <h2>Matches for “{query}”</h2>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {data.map((p) => (
-                <ProductCard key={p.key} p={p}>
-                  <button
-                    className="link"
-                    disabled={selected.length >= 3 && !selected.includes(p.key)}
-                    onClick={() =>
-                      pick(
-                        selected.includes(p.key)
-                          ? selected.filter((k) => k !== p.key)
-                          : [...selected, p.key],
-                      )
-                    }
-                  >
-                    {selected.includes(p.key) ? "✓ Selected" : "+ Compare"}
-                  </button>
-                </ProductCard>
-              ))}
-            </div>
-          </>
-        ) : (
-          <article>
-            <h2>No local match for “{query}”</h2>
-            <Queued key={query} query={query} />
-            <ProductInfo key={query} name={query} />
-          </article>
-        ))}
     </div>
   );
 }

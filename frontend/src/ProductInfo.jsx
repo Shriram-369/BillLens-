@@ -1,11 +1,198 @@
-import { Accordion, Nearby, Research, ReportProduct, SearchOnline } from "./ProductSections";
-export { Nearby, ReportProduct, Research };
 import DynamicLoader from "./components/common/DynamicLoader";
 import SourceBadge from "./SourceBadge";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, useApp, useLoad, money, form } from "./api";
 import { Bookmark, MapPin, ExternalLink } from "lucide-react";
+export function Research({ name }) {
+  const { health, user } = useApp();
+  const [state, set] = useState(null),
+    [retry, again] = useState(0);
+  const enabled = health.research;
+  useEffect(() => {
+    if (!enabled || !name) return;
+    let live = true;
+    set(null);
+    api("/products/research", { name })
+      .then((r) => live && set(r))
+      .catch((e) => live && set({ message: e.message, facts: [] }));
+    return () => {
+      live = false;
+    };
+  }, [name, retry, enabled]);
+  if (!enabled)
+    return (
+      <small>
+        Showing BillLens records.
+      </small>
+    );
+  return (
+    <section className="stack">
+      <h3>Additional sources</h3>
+      <div>
+        <SourceBadge live />
+      </div>
+      {!state ? (
+        <DynamicLoader mode="search" size="inline" />
+      ) : (
+        <>
+          {state.message && (
+            <small>
+              {state.message}{" "}
+              <button className="link" onClick={() => again(retry + 1)}>
+                Retry
+              </button>
+            </small>
+          )}
+          {state.facts.map((x, i) => (
+            <div key={i}>
+              <b>{x.field}</b>
+              <p>{x.value}</p>
+              <a className="link" href={x.url} target="_blank" rel="noreferrer">
+                {x.site} · {x.date}
+                <ExternalLink />
+              </a>
+            </div>
+          ))}
+          {state.suggestions && (
+            <iframe
+              className="w-full"
+              sandbox="allow-popups allow-popups-to-escape-sandbox"
+              title="Google Search"
+              srcDoc={state.suggestions}
+            />
+          )}
+          <small>
+            Confirm current prices, product labels and availability directly
+            with the seller.
+          </small>
+        </>
+      )}
+    </section>
+  );
+}
+export function Nearby({ offers = [] }) {
+  const { user } = useApp();
+  const [q, set] = useState(user?.preferences?.pin || ""),
+    [params, search] = useState(q ? "q=" + q : "");
+  const { data, error } = useLoad(
+    params ? "/pharmacies/nearby?" + params : null,
+  );
+  return (
+    <div className="stack">
+      <h3>Nearby Jan Aushadhi stores</h3>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          search("q=" + encodeURIComponent(q));
+        }}
+      >
+        <input
+          aria-label="Area"
+          required
+          placeholder="PIN code, city or locality"
+          value={q}
+          onChange={(e) => set(e.target.value)}
+        />
+        <button className="secondary">Find</button>
+        {navigator.geolocation && (
+          <button
+            className="icon"
+            type="button"
+            title="Use my location"
+            onClick={() =>
+              navigator.geolocation.getCurrentPosition(
+                ({ coords }) =>
+                  search(
+                    "lat=" +
+                      coords.latitude.toFixed(2) +
+                      "&lng=" +
+                      coords.longitude.toFixed(2),
+                  ),
+                () => alert("Use a PIN code instead."),
+              )
+            }
+          >
+            <MapPin />
+          </button>
+        )}
+      </form>
+      {error && <p>{error}</p>}
+      {offers
+        .filter((o) => o.pin && o.pin === q.trim())
+        .sort((a, b) => a.price / a.count - b.price / b.count)
+        .map((o) => (
+          <div key={o.key}>
+            <b>
+              {o.name} · {money(o.price)} for {o.count} {o.unit}
+            </b>
+            <small>
+              {o.pin} · {o.source} · {o.date} · Confirm availability
+            </small>
+          </div>
+        ))}
+      {data && (
+        <>
+          <small>
+            Directory dated {data.date}. Approximate PIN distances. Call to
+            confirm stock.
+          </small>
+          {!data.stores.length && <p>No listed outlet found here.</p>}
+          {data.stores.slice(0, 5).map((s) => (
+            <div key={s.code}>
+              <b>
+                {s.city} · {s.pin}
+              </b>
+              <small>{s.address}</small>
+              <a
+                href={
+                  "https://www.google.com/maps/search/?api=1&query=" +
+                  encodeURIComponent("Jan Aushadhi " + s.address)
+                }
+                className="link"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Directions {s.km != null && " · ~" + s.km + " km"}
+              </a>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+export function ReportProduct({ name }) {
+  const { notify } = useApp();
+  return (
+    <details>
+      <summary>Report a problem or request a product</summary>
+      <form
+        className="stack mt-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const f = e.currentTarget;
+          try {
+            await api("/products/report", { name, ...form(e) });
+            f.reset();
+            notify("Sent for catalogue review.");
+          } catch (err) {
+            notify(err.message);
+          }
+        }}
+      >
+        <input
+          name="note"
+          required
+          maxLength={600}
+          placeholder="Product details only, no personal information"
+        />
+        <button className="secondary">Submit for review</button>
+      </form>
+    </details>
+  );
+}
 export function ProductCard({ p, children }) {
   return (
     <article className="flex flex-col gap-3">
@@ -208,17 +395,19 @@ export default function ProductInfo({ id, name, quantity, paid, unit }) {
         </section>
       )}
       {p.history.length > 1 && (
-        <Accordion title="Price history">
+        <details>
+          <summary>Price history</summary>
           {p.history.map((x) => (
             <div className="row mt-2" key={x.date}>
               {x.date}
               <b>{money(x.price)}</b>
             </div>
           ))}
-        </Accordion>
+        </details>
       )}
       {p.kind === "Medicine" && (
-        <Accordion title="Regulatory records & ceilings">
+        <details>
+          <summary>Regulatory records and ceilings</summary>
           {p.ceilings.map((x) => (
             <p key={x.no}>
               NPPA snapshot · {x.order} · {x.inForce} · {money(x.ceiling)} per{" "}
@@ -252,12 +441,33 @@ export default function ProductInfo({ id, name, quantity, paid, unit }) {
               Drugs@FDA
             </a>
           </div>
-        </Accordion>
+        </details>
       )}
       <Research
         name={[p.name, p.composition, p.pack].filter(Boolean).join(" ")}
       />
-      <SearchOnline query={q} />
+      <div>
+        <h3>Search online</h3>
+        <small>Search links only · no confirmed stock</small>
+        <div className="actions mt-2">
+          {[
+            ["Tata 1mg", "https://www.1mg.com/search/all?name="],
+            ["PharmEasy", "https://pharmeasy.in/search/all?name="],
+            ["Netmeds", "https://www.netmeds.com/products?q="],
+            ["Apollo", "https://www.apollopharmacy.in/search-medicines/"],
+          ].map(([n, url]) => (
+            <a
+              key={n}
+              href={url + q}
+              className="link"
+              target="_blank"
+              rel="noreferrer"
+            >
+              {n} ↗
+            </a>
+          ))}
+        </div>
+      </div>
       <Nearby offers={p.offers} />
       <ReportProduct name={p.name} />
     </div>

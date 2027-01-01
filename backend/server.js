@@ -144,7 +144,10 @@ async function start() {
     cleanup().catch(() => console.warn("Storage cleanup pending."));
   sweep();
   setInterval(sweep, 3600000).unref();
-  return app.listen(E.PORT || 5000, () => console.log("BillLens API ready"));
+  return app.listen(E.PORT || 5000, () => {
+    console.log("BillLens API ready");
+    console.log("Live price lookup:", ai.provider() === "tavily" && !ai.available() ? "tavily (GEMINI_API_KEY also needed to read pages)" : ai.provider());
+  });
 }
 if (require.main === module)
   start().catch((e) => {

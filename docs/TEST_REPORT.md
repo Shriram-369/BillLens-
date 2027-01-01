@@ -21,3 +21,7 @@ Before use at scale, collect permissioned, de-identified examples from multiple 
 ## After the folder restructuring
 
 `tests/e2e.mjs` and `tests/browser.py` passed on Linux with MongoDB 8.3.18. Live Gemini, Google sign-in, email, Cloudinary and Windows remain untested. Run `npm --prefix backend run check-keys` with your own keys; `.github/workflows/ci.yml` runs unit tests and the build on Windows (not yet run).
+
+## Audit and screen overhaul
+
+Run on Linux: backend `npm test` 42 passed, frontend `npm test` 5 passed, Vite build, `tests/e2e.mjs` and `tests/browser.py` passed with FerretDB standing in for MongoDB. A browser walkthrough at 1366 and 375 pixels used fake Gemini and Tavily responses. Real Tavily and Gemini keys, MongoDB Atlas, Windows, real hospital bills and handwritten prescriptions were not tested.

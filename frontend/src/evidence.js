@@ -9,12 +9,15 @@ export const inr = (n) =>
     : (n < 0 ? "−₹" : "₹") +
       Math.abs(Number(n)).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 
+// A row can carry several reasons; a filter matches any of them.
+const has = (f, ...types) => (f.types || [f.type]).some((t) => types.includes(t));
+
 export const FILTERS = [
   ["all", "All", () => true],
   ["high", "High Risk", (f) => f.risk === "high"],
-  ["duplicate", "Duplicate", (f) => ["Possible duplicate", "Receipt overlap"].includes(f.type)],
-  ["overcharged", "Overcharged", (f) => f.type === "Indicative price difference"],
-  ["arithmetic", "Arithmetic", (f) => ["Calculation mismatch", "Total mismatch"].includes(f.type)],
+  ["duplicate", "Duplicate", (f) => has(f, "Possible duplicate", "Receipt overlap")],
+  ["overcharged", "Overcharged", (f) => has(f, "Indicative price difference")],
+  ["arithmetic", "Arithmetic", (f) => has(f, "Calculation mismatch", "Total mismatch", "Subtotal mismatch")],
 ];
 
 export function scheme(source = "") {
@@ -37,6 +40,8 @@ export function impact(f, item) {
 // Amount that might have been charged in excess. A repeated line counts once in
 // full; otherwise price and arithmetic excess of the same line are netted.
 export function potential(audit) {
+  // The server totals this in paise; the sum below covers data without it.
+  if (audit.summary?.overcharge != null) return audit.summary.overcharge;
   let total = 0;
   for (const item of audit.items) {
     const mine = audit.findings.filter((f) => f.itemId === item.id);
@@ -66,6 +71,8 @@ export function summaryLine(f, item) {
       return `Quantity × rate gives ${inr(f.ref)}, but the line says ${inr(f.paid)}`;
     case "Total mismatch":
       return `Lines, tax and discount give ${inr(f.ref)}; the bill says ${inr(f.paid)}`;
+    case "Subtotal mismatch":
+      return `Lines add up to ${inr(f.ref)}; the printed subtotal is ${inr(f.paid)}`;
     case "Supporting record missing":
       return "No matching term in your supporting records";
     case "Receipt overlap":
@@ -88,6 +95,8 @@ export const WHY_IT_MATTERS = {
     "The line total should normally follow from quantity and rate. A discount, tax or rounding that is not printed could explain it.",
   "Total mismatch":
     "The amount you are asked to pay does not follow from the listed lines. There may be a charge or adjustment that is not itemised.",
+  "Subtotal mismatch":
+    "A charge may be missing from the list, or added into the subtotal without being itemised.",
   "Supporting record missing":
     "You can ask to see the note or report for this charge. Not finding it here does not mean the care was not given.",
   "Receipt overlap":
@@ -101,6 +110,8 @@ export const WHY_IT_MATTERS = {
 // The sum shown in the drawer, as lines of plain text.
 export function calculation(f, item, audit) {
   const h = audit.header;
+  if (f.type === "Subtotal mismatch")
+    return [`Printed subtotal ${inr(f.paid)} − Lines ${inr(f.ref)} → Difference: ${inr(f.diff)}`];
   if (f.type === "Total mismatch")
     return [
       `Lines ${inr(audit.summary.subtotal)} + Tax ${inr(h.tax || 0)} − Discount ${inr(h.discount || 0)} = ${inr(f.ref)}`,

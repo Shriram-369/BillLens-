@@ -100,7 +100,7 @@ export default function EvidenceDrawer({ a, row: f, close }) {
             <RiskPill risk={f.risk} />
             <span className="badge">{f.category}</span>
             <small>
-              {f.type}
+              {(f.types || [f.type]).join(", ")}
               {f.confidence != null && " · " + Math.round(f.confidence * 100) + "% confidence"}
             </small>
           </div>
@@ -112,8 +112,12 @@ export default function EvidenceDrawer({ a, row: f, close }) {
       <div className="drawer-body stack">
         <section className="callout">
           <h3>In plain English</h3>
-          <p>{f.why}{!flagged && "."}</p>
-          {WHY_IT_MATTERS[f.type] && <p>{WHY_IT_MATTERS[f.type]}</p>}
+          {(f.reasons || [f]).map((r) => (
+            <div key={r.type}>
+              <p>{r.why}{!flagged && "."}</p>
+              {WHY_IT_MATTERS[r.type] && <p>{WHY_IT_MATTERS[r.type]}</p>}
+            </div>
+          ))}
           {purpose && <p>{purpose}</p>}
         </section>
         <div className="grid sm:grid-cols-2 gap-3">
@@ -162,14 +166,16 @@ export default function EvidenceDrawer({ a, row: f, close }) {
         <section>
           <h3>How it adds up</h3>
           <div className="math tabular-nums">
-            {calculation(f, i, a).map((line) => (
+            {[...new Set((f.reasons || [f]).flatMap((r) => calculation(r, i, a)))].map((line) => (
               <p key={line}>{line}</p>
             ))}
           </div>
         </section>
         <section className="callout">
           <h3>Ask the billing desk</h3>
-          <p>{f.question}</p>
+          {[...new Set((f.reasons || [f]).map((r) => r.question))].map((q) => (
+            <p key={q}>{q}</p>
+          ))}
         </section>
         {(i || f.type === "Supporting record missing") && (
           <section>

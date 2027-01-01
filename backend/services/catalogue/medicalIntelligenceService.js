@@ -41,8 +41,10 @@ function localGroup(query) {
   // The brand the person typed comes first; otherwise the best catalogue match.
   const first =
     (wanted.length > 2 && cat.brandsWhere((c) => c[1] === wanted || c[1].startsWith(wanted + " tablet") || c[1].startsWith(wanted + " capsule"), 3).find((p) => compositionKey(p))) ||
-    cat.search(query, 10).find((p) => compositionKey(p));
-  if (!first) return { primary: null, alternatives: [], needsLive: true };
+    cat.search(query, 10).find((p) => compositionKey(p) && cat.wordsMatch(query, p));
+  // Local first: a current catalogue price for what was typed needs no web call.
+  const stocked = cat.search(query, 10).some((p) => p.price && cat.wordsMatch(query, p));
+  if (!first) return { primary: null, alternatives: [], needsLive: !stocked };
   const key = compositionKey(first);
   const found = new Map();
   const [generic, strength] = key.split("|")[0].split(":");
@@ -52,7 +54,7 @@ function localGroup(query) {
     if (compositionKey(p) === key) found.set(p.key, row(p));
   const rows = [...found.values()].filter((r) => r.key !== first.key).sort((a, b) => (b.jan - a.jan) || ((a.perUnit ?? 1e9) - (b.perUnit ?? 1e9)));
   const current = [row(first), ...rows].filter((r) => r.mrp && !r.old).length;
-  return { key, primary: row(first), alternatives: rows.slice(0, 8), needsLive: current < 3 };
+  return { key, primary: row(first), alternatives: rows.slice(0, 8), needsLive: !current && !stocked };
 }
 
 const str = z.string().max(160).nullish().transform((v) => v || "");
@@ -127,26 +129,20 @@ function enabled() {
 }
 const lookup = (query, local) => (ai.provider() === "tavily" ? tavilyLookup : liveLookup)(query, local);
 // What to tell the user when a lookup fails. Details stay in the server log.
+// Tavily, the page reader (Gemini) and Google Search grounding are reported separately.
 function failure(e) {
   if (e.code === "NO_MATCH") return "No confirmed live price was found.";
-  if ([429, 432, 433].includes(e.status) || /RESOURCE_EXHAUSTED/.test(e.message))
-    return "Live price lookup has reached its usage limit.";
+  if (e.service === "tavily") {
+    if (e.status === 401 || e.status === 403) return "Live price search is not set up correctly (the Tavily key was rejected).";
+    if (e.status === 429) return "Live price search is receiving too many requests. Try again in a minute.";
+    if (e.status === 432 || e.status === 433) return "Live price search has reached its Tavily plan usage limit.";
+    if (e.status === 434) return "Live price search is at capacity. Try again shortly.";
+    if (e.name === "TimeoutError") return "Live price search timed out.";
+    return "Live price search is temporarily unavailable.";
+  }
+  if (e.service === "reader") return "Pharmacy pages were found but could not be read just now. Try again shortly.";
+  if (e.status === 429 || /RESOURCE_EXHAUSTED/.test(e.message)) return "Google live search has reached its usage limit.";
   return "Live price lookup is temporarily unavailable.";
 }
 
-// Never throws: a missing key, rate limit or timeout is reported as "unavailable".
-async function researchProduct(name, research = ai.research) {
-  const result = await research(String(name).slice(0, 200)).catch(() => null);
-  const facts = result?.facts || [];
-  const ok = !!(result?.ok || facts.length);
-  return {
-    status: ok ? "ok" : "unavailable",
-    facts,
-    sources: [...new Map(facts.map((f) => [f.url, { title: f.site, url: f.url }])).values()],
-    suggestions: result?.suggestions || "",
-    message: ok ? result.message || "" : "Live web check unavailable.",
-  };
-}
-
-module.exports = {
-  researchProduct, compositionKey, localGroup, liveLookup, tavilyLookup, lookup, enabled, failure, EPHEMERAL };
+module.exports = { compositionKey, localGroup, liveLookup, tavilyLookup, lookup, enabled, failure, EPHEMERAL };

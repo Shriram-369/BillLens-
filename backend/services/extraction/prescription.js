@@ -2,6 +2,8 @@
 const sharp = require("sharp");
 const { z } = require("../../utils/lib");
 const ai = require("../gemini/ai");
+const { SUPPLY, sameStrength } = require("../catalogue/match");
+const { fixSpelling } = require("../catalogue/catalogue");
 
 const STRENGTH = /\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu|%)(?![a-z])/gi;
 const FORM = /^(?:tab(?:let)?|cap(?:sule)?|syp|syrup|inj(?:ection)?|oint(?:ment)?|drops?|cream|gel)\b\.?\s*/i;
@@ -13,7 +15,7 @@ function parseLine(line) {
   const clean = text.replace(/^(?:rx\b|[*•·»>\-]|\d{1,2}[.)])\s*/i, "").replace(/[»«]+/g, "").trim();
   const strengths = clean.match(STRENGTH) || [];
   // Headings, diagnoses and advice have neither a strength, a form nor a dose pattern.
-  if (!(strengths.length || FORM.test(clean) || DOSE.test(clean) || /^\d+$/.test(piped || ""))) return null;
+  if (!(strengths.length || FORM.test(clean) || DOSE.test(clean) || /^\d+$/.test(piped || "") || SUPPLY.test(fixSpelling(clean)))) return null;
   if (/^(?:patient|hospital|date|advice|diagnosis|age|weight|bp)\b/i.test(clean)) return null;
   const name = clean.replace(FORM, "").split(new RegExp(`${DOSE.source}|${TIMING.source}|\\s(?:x|for)\\s*\\d|#`, "i"))[0].replace(/[\s,;:–-]+$/, "").trim();
   if (name.length < 3) return null;
@@ -47,16 +49,10 @@ const Rows = z.object({
 async function readWithVision(buffer) {
   const image = await sharp(buffer).rotate().resize({ width: 2200, height: 2200, fit: "inside", withoutEnlargement: true }).png().toBuffer();
   const reply = await ai.ask(
-    'This is a prescription, possibly handwritten. Return JSON {"medicines":[{"name","strength","form","dose","timing","days","quantity","unclear"}]}. List medicines only, not diagnoses or advice. Copy dose (such as 1-0-1) and timing as written. Use null for anything not written. Set unclear true if any part is hard to read. Ignore patient and doctor details.',
+    'This is a prescription, possibly handwritten. Return JSON {"medicines":[{"name","strength","form","dose","timing","days","quantity","unclear"}]}. List medicines and medical supplies (such as a cannula or gloves), not diagnoses or advice. Copy dose (such as 1-0-1) and timing as written. Use null for anything not written. Set unclear true if any part is hard to read. Ignore patient and doctor details.',
     { image, json: true },
   );
   return Rows.parse(reply).medicines;
 }
-
-// A preselected product must carry every written strength.
-const sameStrength = (row, product) => {
-  const have = `${product.name} ${product.composition || ""}`.toLowerCase().replace(/\s/g, "");
-  return (row.strength.match(STRENGTH) || []).every((s) => new RegExp(`(?<![\\d.])${s.toLowerCase().replace(/\s/g, "").replace(".", "\\.")}`).test(have));
-};
 
 module.exports = { parseLine, withQuantity, readWithVision, sameStrength };

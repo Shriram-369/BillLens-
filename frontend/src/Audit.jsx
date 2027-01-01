@@ -1,8 +1,10 @@
 import Review from "./Review";
-import DynamicLoader from "./components/common/DynamicLoader";
+import DropZone, { FileRow } from "./Upload";
+import Processing from "./Processing";
+import PdfPreview from "./PdfPreview";
 import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { FileUp, Check, Download, ArrowRight, Pencil, X } from "lucide-react";
+import { Check, Download, ArrowRight, Pencil, ChartPie } from "lucide-react";
 import { api, useApp, money, useLoad, form, download } from "./api";
 import Charts from "./Charts";
 import Findings from "./Findings";
@@ -33,33 +35,32 @@ function Upload() {
   const { health, demo, notify } = useApp(),
     nav = useNavigate();
   const [files, set] = useState([]),
-    [busy, status] = useState("");
+    [progress, setProgress] = useState(null);
   const { data } = useLoad("/family");
   useEffect(() => {
     if (new URLSearchParams(location.search).has("demo")) demo();
   }, []);
+  const busy = progress != null;
   async function submit(e) {
     e.preventDefault();
     const { family } = form(e);
     try {
-      status("Creating audit…");
+      setProgress(0);
       const a = await api("/audits", { family }),
         url = "/audits/" + a.sessionId;
       const d = new FormData();
       files.forEach((f) => d.append("files", f));
       await api(url + "/upload", d, "post", {
-        onUploadProgress: (p) =>
-          status(
-            "Uploading " +
-              Math.round((p.loaded * 100) / (p.total || p.loaded || 1)) +
-              "%",
-          ),
+        // 100% is shown only once the server has accepted the files.
+        onUploadProgress: (p) => setProgress(Math.min(99, Math.round((p.loaded * 100) / (p.total || p.loaded || 1)))),
       });
+      setProgress(100);
+      await new Promise((done) => setTimeout(done, 350));
       await api(url + "/process", {});
       nav("/audit/" + a.sessionId + "/processing");
     } catch (e) {
       notify(e.message);
-      status("");
+      setProgress(null);
     }
   }
   const add = (list) => {
@@ -96,60 +97,22 @@ function Upload() {
               summary or reports together.
             </p>
           </div>
-          <label
-            className="drop"
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              add(e.dataTransfer.files);
-            }}
-          >
-            <FileUp />
-            <b>Drop files here or browse</b>
-            <small>
-              PDF, JPG, PNG or WebP · up to 10 files, 10 MB each by default
-            </small>
-            <input
-              className="sr-only"
-              type="file"
-              multiple
-              accept=".pdf,image/jpeg,image/png,image/webp"
-              onChange={(e) => {
-                add(e.target.files);
-                e.target.value = "";
-              }}
-            />
-          </label>
-          <label className="link cursor-pointer">
-            Take a photo
-            <input
-              type="file"
-              capture="environment"
-              className="sr-only"
-              accept="image/*"
-              onChange={(e) => add(e.target.files)}
-            />
-          </label>
+          <DropZone
+            multiple
+            disabled={busy}
+            accept=".pdf,image/jpeg,image/png,image/webp"
+            label="Drop files here or browse"
+            hint="PDF, JPG, PNG or WebP · up to 10 files, 10 MB each by default"
+            onFiles={add}
+          />
           {files.map((f, j) => (
-            <div className="row" key={j}>
-              <a
-                className="link break-all"
-                onClick={() => {
-                  const url = URL.createObjectURL(f);
-                  window.open(url, "_blank", "noopener");
-                  setTimeout(() => URL.revokeObjectURL(url), 60000);
-                }}
-              >
-                {f.name} · {(f.size / 1048576).toFixed(2)} MB
-              </a>
-              <button
-                type="button"
-                className="icon"
-                aria-label="Remove file"
-                onClick={() => set(files.filter((_, i) => i !== j))}
-              >
-                <X />
-              </button>
+            <div key={j}>
+              <FileRow file={f} onRemove={busy ? null : () => set(files.filter((_, i) => i !== j))} />
+              {busy && (
+                <div className="bar bar-slim" aria-hidden="true">
+                  <i style={{ width: progress + "%" }} />
+                </div>
+              )}
             </div>
           ))}
           <label>
@@ -163,63 +126,16 @@ function Upload() {
               ))}
             </select>
           </label>
-          <button className="btn" disabled={!files.length || !!busy}>
-            {busy || "Analyze My Bill"}
+          <button className="btn upload-btn" disabled={!files.length || busy}>
+            {busy && <i aria-hidden="true" style={{ width: progress + "%" }} />}
+            <span>{busy ? (progress < 100 ? `Uploading ${progress}%` : "Uploaded 100%") : "Analyze My Bill"}</span>
           </button>
-          {busy && <DynamicLoader mode="bill" />}
+          {busy && (
+            <span className="sr-only" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={progress} />
+          )}
         </form>
       </article>
     </div>
-  );
-}
-function Processing({ url, id }) {
-  const [s, set] = useState({}),
-    nav = useNavigate();
-  useEffect(() => {
-    let live = true,
-      t;
-    const poll = () =>
-      api(url + "/status")
-        .then((x) => {
-          if (!live) return;
-          set(x);
-          if (x.status === "Completed")
-            nav("/audit/" + id + "/results", { replace: true });
-          else if (x.status === "Processing") t = setTimeout(poll, 1200);
-        })
-        .catch((e) => set({ stage: e.message, status: "Failed" }));
-    poll();
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-  }, []);
-  return (
-    <>
-      <Steps step={1} />
-      <article className="text-center">
-        {s.status && s.status !== "Processing" && <h2 role="status">{s.stage}</h2>}
-        {!s.status || s.status === "Processing" ? (
-          <DynamicLoader mode="bill" />
-        ) : (
-          <div className="actions justify-center mt-5">
-            <Link className="secondary" to="/analyze">
-              New upload
-            </Link>
-            <button
-              className="btn"
-              onClick={() =>
-                api(url + "/process", {})
-                  .then(() => location.reload())
-                  .catch((e) => set({ stage: e.message }))
-              }
-            >
-              Retry
-            </button>
-          </div>
-        )}
-      </article>
-    </>
   );
 }
 function Letter({ a, url }) {
@@ -229,7 +145,7 @@ function Letter({ a, url }) {
     { notify, health } = useApp(),
     box = useRef(null),
     wanted = a.findings.find((f) => f.id === useLocation().state?.finding);
-  const heading = wanted && wanted.name + " – " + wanted.type;
+  const heading = wanted && wanted.name + " – " + (wanted.types || [wanted.type]).join(", ");
   async function generate(opts = {}) {
     try {
       const r = await api(
@@ -287,7 +203,7 @@ function Letter({ a, url }) {
               )
             }
           />
-          {f.name} · {f.type}
+          {f.name} · {(f.types || [f.type]).join(", ")}
         </label>
       ))}
       <div className="actions">
@@ -376,9 +292,17 @@ export default function Audit() {
   const { id, page } = useParams(),
     url = "/audits/" + id,
     { data: a, error, reload } = useLoad(id && page !== "processing" ? url : null),
-    { notify, health } = useApp();
+    { notify, health } = useApp(),
+    [preview, setPreview] = useState(false),
+    [visuals, setVisuals] = useState(false);
   if (!id) return <Upload />;
-  if (page === "processing") return <Processing url={url} id={id} />;
+  const waiting = (
+    <>
+      <Steps step={1} />
+      <Processing url={url} id={id} />
+    </>
+  );
+  if (page === "processing") return waiting;
   if (!a)
     return error ? (
       <div role="alert">
@@ -390,7 +314,7 @@ export default function Audit() {
     ) : (
       <ResultsSkeleton />
     );
-  if (a.status !== "Completed") return <Processing url={url} id={id} />;
+  if (a.status !== "Completed") return waiting;
   const h = a.header,
     root = "/audit/" + id + "/";
   return (
@@ -401,7 +325,7 @@ export default function Audit() {
           Synthetic demonstration · illustrative rates · excluded from expenses
         </div>
       )}
-      {page !== "results" && page !== "review" && (
+      {page === "letter" && (
         <Link className="link" to={root + "results"}>
           ← Audit results
         </Link>
@@ -426,16 +350,7 @@ export default function Audit() {
                 Generate Clarification Letter
                 <ArrowRight aria-hidden="true" />
               </Link>
-              <button
-                className="secondary"
-                onClick={() =>
-                  api(url + "/report", undefined, "get", {
-                    responseType: "blob",
-                  })
-                    .then((d) => download(d, "BillLens.pdf"))
-                    .catch((e) => notify(e.message))
-                }
-              >
+              <button type="button" className="secondary" onClick={() => setPreview(true)}>
                 <Download aria-hidden="true" />
                 Download PDF Report
               </button>
@@ -446,12 +361,22 @@ export default function Audit() {
             </div>
           </div>
           <Summary a={a} />
-          {a.warnings.length > 0 && (
-            <div className="warn">
-              {[...new Set(a.warnings)].map((w) => (
-                <div key={w}>{w}</div>
-              ))}
-            </div>
+          {(a.warnings.length > 0 || a.summary.notes?.length > 0) && (
+            <details className="quality-notes">
+              <summary>
+                Data quality notes ({new Set(a.warnings).size + (a.summary.notes?.length || 0)}) · not counted as findings
+              </summary>
+              <ul>
+                {[...new Set(a.warnings)].map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+                {a.summary.notes?.map((n, i) => (
+                  <li key={i}>
+                    {n.name}: {n.text}
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
           {health.research && (
             <small>
@@ -460,7 +385,13 @@ export default function Audit() {
             </small>
           )}
           <Findings a={a} />
-          <Charts audit={a} />
+          <div>
+            <button type="button" className="secondary" aria-expanded={visuals} onClick={() => setVisuals(!visuals)}>
+              <ChartPie aria-hidden="true" />
+              {visuals ? "Hide Visuals" : "Show Visuals"}
+            </button>
+          </div>
+          {visuals && <Charts audit={a} />}
           <article>
             <h3>Bill reconciliation</h3>
             <p>
@@ -502,14 +433,7 @@ export default function Audit() {
             hospital. A missing record does not establish that care was omitted.
           </small>
           <FollowUp a={a} url={url} />
-          <Link className="link" to={root + "report"}>
-            Report preview
-          </Link>
-          {page === "report" && (
-            <button className="secondary" onClick={() => print()}>
-              Print
-            </button>
-          )}
+          {preview && <PdfPreview a={a} url={url} close={() => setPreview(false)} />}
         </>
       )}
     </div>

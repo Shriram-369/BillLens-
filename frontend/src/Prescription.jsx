@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
-import DynamicLoader from "./components/common/DynamicLoader";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, money } from "./api";
+import { RefreshCw, Trash2 } from "lucide-react";
+import DropZone, { Thumb } from "./Upload";
+import { api, fileData, money } from "./api";
 
 const WHEN = ["morning", "afternoon", "night", "bedtime"];
 const CODES = { OD: 1, BD: 2, BID: 2, TDS: 3, TID: 3, QID: 4, HS: 1 };
@@ -12,81 +13,248 @@ export function plain(l) {
   const parts = l.dose ? l.dose.split("-").map((d) => (d.trim() === "½" ? 0.5 : Number(d))) : [];
   const perDay = /sos/i.test(l.timing) ? 0 : parts.reduce((a, b) => a + b, 0) || CODES[code] || 0;
   const unit = /cap/i.test(l.form) ? "capsule" : /tab/i.test(l.form + " " + (l.product || "")) ? "tablet" : "";
-  const food = /after (food|meal)/i.test(l.timing) ? " after food" : /before (food|meal)/i.test(l.timing) ? " before food" : "";
+  const food = /after (food|meal)/i.test(l.timing || "") ? " after food" : /before (food|meal)/i.test(l.timing || "") ? " before food" : "";
   const times = parts.map((n, i) => n && `${n === 0.5 ? "half" : n} in the ${parts.length === 3 && i === 2 ? "night" : WHEN[i]}`).filter(Boolean);
   const how = /sos/i.test(l.timing) ? "Take only when needed, as your doctor advised"
     : times.length ? `Take ${list(times)}`
     : perDay ? (code === "HS" ? "Take once at bedtime" : `Take ${perDay} time${perDay > 1 ? "s" : ""} a day`)
-    : "How often to take it could not be read";
-  return { perDay, unit, text: how + food };
+    : "";
+  // Nothing is said when the prescription gives no frequency.
+  return { perDay, unit, text: how && how + food };
 }
 const quantityOf = (l) => {
+  if (l.quantity) return l.quantity;
+  if (l.type === "Supply") return 1;
   const { perDay, unit } = plain(l);
-  return l.quantity || (unit && perDay && l.days ? Math.ceil(perDay * l.days) : null);
+  return unit && perDay && l.days ? Math.ceil(perDay * l.days) : null;
 };
+const STRENGTH = /\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu|%)(?![a-z])/gi;
+const READING = ["Uploading your prescription", "Reading the text", "Matching items to the catalogue"];
 
-export default function Prescription({ lines }) {
-  const [rows, setRows] = useState(lines);
-  const [result, setResult] = useState();
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const latest = useRef(0);
-  const calculate = (current) => {
-    const wanted = current.map((l, i) => ({ i, key: l.key, quantity: quantityOf(l) })).filter((x) => x.key && x.quantity);
-    setResult(undefined);
-    setError("");
+function Reading({ file }) {
+  const [step, set] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => set((n) => Math.min(n + 1, READING.length - 1)), 1500);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <article className="reading">
+      <Thumb file={file} />
+      <div className="grow min-w-0">
+        <b className="block break-all">{file.name}</b>
+        <p role="status">{READING[step]}…</p>
+        <div className="bar bar-busy" aria-hidden="true"><i /></div>
+      </div>
+    </article>
+  );
+}
+
+export default function Prescription() {
+  const [file, setFile] = useState(null),
+    [busy, setBusy] = useState(false),
+    [data, setData] = useState(),
+    [rows, setRows] = useState([]),
+    [prices, setPrices] = useState({}),
+    [working, setWorking] = useState(null),
+    [error, setError] = useState("");
+  const latest = useRef(0),
+    next = useRef(0);
+
+  // Every row is priced for its quantity, or for one unit when none is known.
+  const price = (current) => {
+    const wanted = current.filter((r) => r.key).map((r) => ({ id: r.id, key: r.key, quantity: quantityOf(r) || 1 }));
     const run = ++latest.current;
-    setBusy(false);
-    if (!wanted.length) return;
-    setBusy(true);
+    if (!wanted.length) return setPrices({});
     api("/prescriptions/estimate", { lines: wanted.map(({ key, quantity }) => ({ key, quantity })) })
-      .then((r) => run === latest.current && setResult(Object.fromEntries(wanted.map((x, n) => [x.i, r.lines[n]]))))
-      .catch((e) => run === latest.current && setError(e.message))
-      .finally(() => run === latest.current && setBusy(false));
+      .then((r) => run === latest.current && setPrices(Object.fromEntries(wanted.map((x, n) => [x.id, r.lines[n]]))))
+      .catch((e) => run === latest.current && setError(e.message));
   };
-  useState(() => calculate(lines));
-  const costs = Object.values(result || {});
-  const sum = (k) => costs.reduce((n, c) => n + (c[k] ?? 0), 0);
-  const count = (k) => costs.filter((c) => c[k] != null).length;
-  if (!rows.length) return <p role="status">No medicines could be read. Try a clearer, well-lit photo.</p>;
+  const commit = (current) => {
+    setRows(current);
+    price(current);
+  };
+  const patch = (id, change) => commit(rows.map((r) => (r.id === id ? { ...r, ...change } : r)));
+
+  async function scan([f]) {
+    setFile(f);
+    setData(undefined);
+    setError("");
+    setBusy(true);
+    try {
+      const result = await api("/prescriptions/scan", fileData(f));
+      setData(result);
+      commit(result.lines.map((l) => ({ ...l, id: next.current++, draft: l.corrected || l.name, product: l.choices.find((c) => c.key === l.key)?.name })));
+    } catch (e) {
+      setError(e.message);
+      setFile(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function rematch(row, change = {}) {
+    const name = (change.draft ?? row.draft).trim();
+    if (name.length < 2) return;
+    setWorking(row.id);
+    setError("");
+    try {
+      const strength = (name.match(STRENGTH) || []).join(" + ");
+      const found = await api("/prescriptions/match", { name, strength, form: row.form || "", dose: row.dose || "", type: change.type });
+      setRows((current) => {
+        const updated = current.map((r) =>
+          r.id === row.id ? { ...r, ...change, ...found, name, strength, draft: found.corrected || name, unclear: false, product: found.choices.find((c) => c.key === found.key)?.name } : r,
+        );
+        price(updated);
+        return updated;
+      });
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  if (busy) return <Reading file={file} />;
+  if (!data)
+    return (
+      <div className="stack">
+        <DropZone onFiles={scan} accept="image/jpeg,image/png,image/webp,application/pdf" label="Drop your prescription here, or browse" hint="JPG, PNG, WebP, PDF" />
+        {error && <p role="alert">{error}</p>}
+      </div>
+    );
+
+  // What one row costs, and where that figure comes from.
+  const value = (r) => {
+    const c = prices[r.id];
+    if (!c) return null;
+    if (c.cost != null) return { amount: c.cost, note: c.jan ? "Jan Aushadhi" : "Listed price" };
+    if (c.generic != null) return { amount: c.generic, note: "Jan Aushadhi equivalent" };
+    if (c.branded != null) return { amount: c.branded, note: c.brandedOld ? "Old listed price" : "Listed price", old: c.brandedOld };
+    return null;
+  };
+  const counted = rows.filter((r) => quantityOf(r)).map(value).filter(Boolean);
+  const total = counted.reduce((n, v) => n + Math.round(v.amount * 100), 0) / 100;
+  const unpriced = rows.length - counted.length;
+
   return (
     <div className="stack">
-      {rows.map((l, i) => {
-        const p = plain(l), q = quantityOf(l), c = result?.[i];
-        return (
-          <article key={i}>
-            <b>{l.name}</b>
-            {c?.purpose && <p>{c.purpose} (general use of this ingredient)</p>}
-            <p>{p.text}{l.days ? ` for ${l.days} days` : ""}{q ? ` (${q} ${p.unit || "unit"}${q > 1 ? "s" : ""} total)` : ""}.</p>
-            {l.unclear && <p>This line was hard to read. Check it with your pharmacist.</p>}
-            {!lines[i].days && !lines[i].quantity && p.perDay > 0 && (
-              <label>Edit days
-                <input type="number" min="1" max="365" value={l.days || ""} onChange={(e) => {
-                  const next = rows.map((r, n) => (n === i ? { ...r, days: Math.min(365, Math.floor(+e.target.value)) || null } : r));
-                  setRows(next); calculate(next);
-                }} />
-              </label>
-            )}
-            {c ? (
-              <p>
-                Matched: {c.name}. Branded: {money(c.branded)}{c.brandedOld ? " (old listed price)" : ""} · Jan Aushadhi: {money(c.generic)}
-                {c.packs ? ` · ${c.packs} pack(s)` : ""}
-              </p>
-            ) : !l.key && (
-              <p>Not priced: no confident match. <Link className="link" to={"/check-price?q=" + encodeURIComponent(l.name)}>Search this medicine</Link></p>
-            )}
-          </article>
-        );
-      })}
+      <div className="reading">
+        <Thumb file={file} />
+        <span className="grow min-w-0">
+          <b className="block break-all">{file.name}</b>
+          <small>{data.method}</small>
+        </span>
+        <button type="button" className="secondary" onClick={() => { setData(undefined); setFile(null); commit([]); }}>
+          Upload another
+        </button>
+      </div>
       {error && <p role="alert">{error}</p>}
-      {busy ? <DynamicLoader mode="prescription" /> : (
-      <article>
-        <h2>Total Estimated Cost</h2>
-        <p>Jan Aushadhi: <b>{count("generic") ? money(sum("generic")) : "Not available"}</b> ({count("generic")} of {rows.length} medicines)</p>
-        <p>Branded: <b>{count("branded") ? money(sum("branded")) : "Not available"}</b> ({count("branded")} of {rows.length} medicines{costs.some((c) => c.brandedOld) ? ", includes old prices" : ""})</p>
-      </article>
+      {!rows.length ? (
+        <p role="status">No medicines or supplies could be read. Try a clearer, well-lit photo.</p>
+      ) : (
+        <>
+          <section className="estimate-total" aria-label="Total estimated cost">
+            <small>Total Estimated Cost</small>
+            <strong className="tabular-nums">{counted.length ? money(total) : "Not available"}</strong>
+            <small>
+              {counted.length} of {rows.length} items priced · {unpriced} unpriced
+              {counted.some((v) => v.old) && " · includes old listed prices"}
+            </small>
+          </section>
+          <div className="table-card">
+            <table className="audit-table rx-table">
+              <thead>
+                <tr>
+                  <th>Item Name (editable)</th>
+                  <th>Type</th>
+                  <th>Qty / Frequency</th>
+                  <th>Matched Reference</th>
+                  <th>Estimated Price (₹)</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const p = plain(r),
+                    q = quantityOf(r),
+                    v = value(r),
+                    label = r.name;
+                  return (
+                    <tr key={r.id}>
+                      <td data-label="Item">
+                        <input
+                          aria-label={"Item name for " + label}
+                          value={r.draft}
+                          onChange={(e) => setRows(rows.map((x) => (x.id === r.id ? { ...x, draft: e.target.value } : x)))}
+                          onKeyDown={(e) => e.key === "Enter" && rematch(r)}
+                        />
+                        {r.corrected && <small>Spelling corrected</small>}
+                        {r.unclear && <span className="badge medium">Hard to read · check with pharmacist</span>}
+                      </td>
+                      <td data-label="Type">
+                        <select aria-label={"Type of " + label} value={r.type} onChange={(e) => rematch(r, { type: e.target.value })}>
+                          <option>Medicine</option>
+                          <option>Supply</option>
+                        </select>
+                      </td>
+                      <td data-label="Qty">
+                        <input
+                          className="qty"
+                          type="number"
+                          min="1"
+                          max="10000"
+                          placeholder="Qty"
+                          aria-label={"Quantity of " + label}
+                          value={q ?? ""}
+                          onChange={(e) => patch(r.id, { quantity: Math.min(10000, Math.floor(+e.target.value)) || null })}
+                        />
+                        {r.type !== "Supply" && p.text && <small>{p.text}{r.days ? ` for ${r.days} days` : ""}</small>}
+                      </td>
+                      <td data-label="Reference">
+                        <select
+                          aria-label={"Matched reference for " + label}
+                          value={r.key}
+                          onChange={(e) => patch(r.id, { key: e.target.value, product: r.choices.find((c) => c.key === e.target.value)?.name })}
+                        >
+                          <option value="">{r.choices.length ? "Choose a match" : "No catalogue match"}</option>
+                          {r.choices.map((c) => (
+                            <option key={c.key} value={c.key}>{c.name}</option>
+                          ))}
+                        </select>
+                        {!r.key && r.suggestion && <small>Looks like {r.suggestion}? Choose it only if that is what was written.</small>}
+                        {!r.key && !r.choices.length && (
+                          <Link className="link" to={"/check-price/results?q=" + encodeURIComponent(r.draft)}>Search prices</Link>
+                        )}
+                      </td>
+                      <td data-label="Price" className="num">
+                        {v && q ? (
+                          <>
+                            <b>{money(v.amount)}</b>
+                            <small>{v.note}</small>
+                          </>
+                        ) : v ? (
+                          <small>{money(v.amount)} a pack · add quantity</small>
+                        ) : (
+                          <small>{r.key ? "No reference price" : "Not priced"}</small>
+                        )}
+                      </td>
+                      <td className="act">
+                        <button type="button" className="secondary" disabled={working === r.id} onClick={() => rematch(r)}>
+                          <RefreshCw aria-hidden="true" className={working === r.id ? "animate-spin" : ""} />
+                          Re-price
+                        </button>
+                        <button type="button" className="icon" aria-label={"Remove " + label} onClick={() => commit(rows.filter((x) => x.id !== r.id))}>
+                          <Trash2 aria-hidden="true" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
-      <small>Explanations and cost estimates are for information only. Follow your doctor’s instructions and ask a pharmacist before changing any medicine.</small>
+      <small>Cost estimates are for information only. Follow your doctor’s instructions and ask a pharmacist before changing any medicine.</small>
     </div>
   );
 }

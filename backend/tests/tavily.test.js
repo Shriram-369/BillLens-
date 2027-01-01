@@ -35,3 +35,20 @@ test("quota errors are reported as a limit", async () => {
   await assert.rejects(tavilyLookup("Dolo 650", null, ask(item), web([], 432)), (e) => /usage limit/.test(failure(e)));
   assert.match(failure(Error('{"status":"RESOURCE_EXHAUSTED"}')), /usage limit/);
 });
+
+test("the request is a plain basic search and errors are logged with their body", async (t) => {
+  process.env.TAVILY_API_KEY = " tvly-secret ";
+  let sent;
+  await search("x", async (url, options) => ((sent = { url, ...options }), { ok: true, json: async () => ({}) }));
+  assert.equal(sent.url, "https://api.tavily.com/search");
+  assert.equal(sent.headers.Authorization, "Bearer tvly-secret");
+  const body = JSON.parse(sent.body);
+  assert.deepEqual([body.search_depth, body.max_results, "max_age_hours" in body], ["basic", 5, false]);
+  const log = t.mock.method(console, "error", () => {});
+  await assert.rejects(
+    search("x", async () => ({ ok: false, status: 401, text: async () => "bad key tvly-secret" })),
+    { status: 401, service: "tavily" },
+  );
+  assert.match(log.mock.calls[0].arguments[0], /HTTP 401 \(key rejected\): bad key \[key\]/);
+  delete process.env.TAVILY_API_KEY;
+});

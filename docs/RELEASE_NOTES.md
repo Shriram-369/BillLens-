@@ -1,3 +1,14 @@
+# Audit, search and screen overhaul
+
+- One results row per bill line, with every reason on it. Photo-reading notes are listed separately and never counted.
+- AI-extracted text-layer lines are no longer treated as unclear, so their arithmetic and prices are checked.
+- Duplicates match on item, date and amount. Arithmetic is compared in paise; differences up to one rupee are noted as rounding.
+- A printed subtotal that does not match the lines is flagged.
+- Audits saved by an earlier version are recalculated the first time they are opened (the letter and chat are kept).
+- Live search runs only when the catalogue has no current price. A TAVILY_API_KEY selects Tavily.
+- Estimator: editable table, supply/medicine types, spelling slips for supplies corrected, look-alike medicines only suggested.
+- Razor was added as a supply type with no price.
+
 # Tavily live lookup option
 
 - LIVE_SEARCH_PROVIDER selects gemini (default), tavily or none.

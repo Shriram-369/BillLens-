@@ -71,8 +71,10 @@ console.log(
   audit.status,
   audit.header,
   audit.summary,
-  audit.findings.map((f) => f.type),
+  audit.findings.map((f) => f.types),
 );
+// One row per charge, however many reasons it has.
+assert.equal(new Set(audit.findings.map((f) => f.itemId)).size, audit.findings.length);
 assert.equal(audit.items.length, 8);
 assert.equal(
   audit.items.find((i) => /gloves/i.test(i.name)).reference.price,
@@ -94,7 +96,7 @@ for (const t of [
   "Indicative price difference",
 ])
   assert(
-    audit.findings.some((f) => f.type === t),
+    audit.findings.some((f) => f.types.includes(t)),
     t,
   );
 await b(url, undefined, "GET", 404);
@@ -119,7 +121,7 @@ const edit = {
   header: audit.header,
 };
 const updated = await a(url + "/extracted-data", edit, "PUT");
-assert(!updated.findings.some((f) => f.type === "Calculation mismatch"));
+assert(!updated.findings.some((f) => f.types.includes("Calculation mismatch")));
 assert(!updated.letter);
 await a(url + "/extracted-data", edit, "PUT", 409);
 assert.equal((await a("/account/dashboard")).total, 123);

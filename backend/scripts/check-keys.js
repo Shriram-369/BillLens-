@@ -12,6 +12,15 @@ async function check(name, configured, work) {
       const { GoogleGenAI } = require("@google/genai");
       await new GoogleGenAI({ apiKey: E.GEMINI_API_KEY }).models.generateContent({ model: E[key], contents: "Reply OK" });
     });
+  await check("Tavily search", E.TAVILY_API_KEY, async () => {
+    const res = await fetch("https://api.tavily.com/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${E.TAVILY_API_KEY.trim()}` },
+      body: JSON.stringify({ query: "paracetamol 650 price India", search_depth: "basic", max_results: 1 }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) throw Error(`HTTP ${res.status} ${await res.text()}`.replaceAll(E.TAVILY_API_KEY.trim(), "[key]"));
+  });
   await check("Email login", E.SMTP_HOST, () =>
     require("nodemailer").createTransport({ host: E.SMTP_HOST, port: +E.SMTP_PORT || 587, secure: +E.SMTP_PORT === 465, auth: { user: E.SMTP_USER, pass: E.SMTP_PASSWORD } }).verify());
   await check("Cloudinary", E.CLOUDINARY_CLOUD_NAME, () => {

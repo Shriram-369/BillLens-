@@ -107,13 +107,65 @@ function reference(i, h, demo) {
     };
   return null;
 }
+const RISK = { high: 0, medium: 1, low: 2 };
+// Which reason leads a row when several apply with the same risk.
+const ORDER = [
+  "Possible duplicate",
+  "Calculation mismatch",
+  "Total mismatch",
+  "Subtotal mismatch",
+  "Indicative price difference",
+  "Possible package inclusion",
+  "Supporting record missing",
+  "Receipt overlap",
+];
+// One row per bill line (and one for the bill total), carrying every reason.
+// Money is worked in integer paise.
+function rowsFrom(found, items, header) {
+  const groups = new Map();
+  for (const { itemId, name, category, ...reason } of found) {
+    const k = itemId || "bill";
+    if (!groups.has(k)) groups.set(k, { itemId, name, category, reasons: [] });
+    groups.get(k).reasons.push(reason);
+  }
+  return [...groups.values()].map(({ itemId, name, category, reasons }) => {
+    reasons.sort((a, b) => RISK[a.risk] - RISK[b.risk] || ORDER.indexOf(a.type) - ORDER.indexOf(b.type));
+    const item = items.find((i) => i.id === itemId);
+    const of = (type) => reasons.find((r) => r.type === type);
+    let over = 0;
+    if (!itemId) {
+      // Both bill-level checks can describe the same rupees, so take the larger.
+      over = Math.max(0, ...reasons.map((r) => paise(r.diff || 0)));
+      if (of("Subtotal mismatch") && !of("Total mismatch"))
+        over = Math.max(0, paise(of("Subtotal mismatch").diff || 0));
+    } else if (of("Possible duplicate")) over = paise(item.total || 0);
+    else {
+      const price = of("Indicative price difference"),
+        calc = of("Calculation mismatch");
+      if (price) over += Math.round(paise(price.diff) * item.quantity);
+      if (calc) over += paise(calc.diff);
+      over = Math.max(0, over);
+    }
+    return {
+      id: randomUUID(),
+      itemId,
+      name,
+      category,
+      ...reasons[0],
+      paid: reasons[0].paid ?? item?.total ?? header.total,
+      types: reasons.map((r) => r.type),
+      reasons,
+      overcharge: over / 100,
+    };
+  });
+}
 function run(a, docs) {
   const h = a.header,
     items = a.items,
-    findings = [],
+    found = [],
+    notes = [],
     categories = {},
-    seen = new Map(),
-    extras = [];
+    seen = new Map();
   const support = docs
     .filter((x) => ["diagnostic", "discharge", "prescription"].includes(x.type))
     .map((x) => x.pages.map((y) => y.text).join(" "))
@@ -124,21 +176,9 @@ function run(a, docs) {
   const est = docs.find((d) => d.type === "estimate"),
     estimated = est?.pages.flatMap((p) => p.items || []) || [];
   const supportText = key(support.join(" "));
-  function add(
-    item,
-    type,
-    risk,
-    why,
-    question,
-    confidence,
-    ref = null,
-    paid = null,
-    source = "",
-    date = "",
-  ) {
-    const diff = ref != null && paid != null ? round(paid - ref) : null;
-    findings.push({
-      id: randomUUID(),
+  function add(item, type, risk, why, question, confidence, ref = null, paid = null, source = "", date = "") {
+    const diff = ref != null && paid != null ? (paise(paid) - paise(ref)) / 100 : null;
+    found.push({
       itemId: item?.id,
       name: item?.name || "Bill total",
       category: item?.category || "Whole bill",
@@ -146,61 +186,42 @@ function run(a, docs) {
       risk,
       why,
       question,
-      confidence,
+      // A line read from a photo and not yet confirmed lowers confidence.
+      confidence: item?.uncertain && !item.confirmed ? Math.min(confidence, 0.6) : confidence,
       ref,
-      paid: paid ?? item?.total ?? h.total,
+      paid: paid ?? item?.total ?? null,
       diff,
-      percent: ref > 0 ? round((diff / ref) * 100) : null,
+      percent: ref > 0 && diff != null ? round((diff / ref) * 100) : null,
       source,
       date,
     });
   }
+  // Data-quality notes are shown beside a line. They are never counted as findings.
+  const note = (i, text) => notes.push({ itemId: i.id, name: i.name, text });
   for (const [index, i] of items.entries()) {
-    categories[i.category] = round(
-      (categories[i.category] || 0) + (i.total || 0),
-    );
-    const id = [
-      key(i.name),
-      i.category,
-      i.quantity,
-      i.rate,
-      i.total,
-      i.date || "",
-    ].join("~");
-    const uncertain =
-      i.quantity == null ||
-      i.rate == null ||
-      i.total == null ||
-      (i.uncertain && !i.confirmed);
-    if (uncertain)
-      add(
-        i,
-        "Check reading",
-        "low",
-        "Some values were unclear or missing. Compare this line with the original page.",
-        "Can you confirm the name, quantity and rate?",
-        0.5,
-      );
-    if (i.total != null && i.total > 0 && seen.has(id))
+    categories[i.category] = (paise(categories[i.category] || 0) + paise(i.total || 0)) / 100;
+    const hasSum = i.quantity != null && i.rate != null && i.total != null;
+    // Very poor OCR is not trusted for arithmetic or price checks.
+    const unreadable = !i.confirmed && i.method === "OCR" && i.confidence != null && i.confidence < 60;
+    if (i.total == null) note(i, "Amount could not be read.");
+    else if (!hasSum) note(i, "Quantity or rate not shown, so the arithmetic was not checked.");
+    if (unreadable) note(i, "Hard to read in the photo. Confirm this line before relying on it.");
+    else if (i.uncertain && !i.confirmed) note(i, "Read from a photo. Compare with the original.");
+
+    const id = i.total > 0 ? [key(i.name), i.date || "", paise(i.total)].join("~") : null;
+    if (id && seen.has(id))
       add(
         i,
         "Possible duplicate",
         "medium",
-        "The description, date or absence of date, quantity and amount match line " +
-          seen.get(id) +
-          ". Repeated care can be valid.",
+        "Same item, " + (i.date ? "date" : "no date printed") + " and amount as line " + seen.get(id) + ". Repeated care can be valid.",
         "Could you share separate dates and service records?",
         i.date ? 0.9 : 0.7,
       );
-    else seen.set(id, index + 1);
+    else if (id) seen.set(id, index + 1);
     if (
-      other.some(
-        (o) =>
-          key(o.name) === key(i.name) &&
-          o.total === i.total &&
-          o.quantity === i.quantity &&
-          i.total > 0,
-      )
+      i.total > 0 &&
+      other.some((o) => key(o.name) === key(i.name) && o.total === i.total && o.quantity === i.quantity)
     )
       add(
         i,
@@ -210,21 +231,24 @@ function run(a, docs) {
         "Is this receipt already included in the final amount?",
         0.7,
       );
-    if (
-      !uncertain &&
-      Math.abs(paise(i.rate * i.quantity) - paise(i.total)) > 100
-    )
-      add(
-        i,
-        "Calculation mismatch",
-        "high",
-        "Quantity × rate differs from this amount. Check any line adjustments.",
-        "Can you explain the adjustment?",
-        1,
-        round(i.rate * i.quantity),
-        i.total,
-        "Recalculation",
-      );
+    if (hasSum && !unreadable) {
+      const expected = Math.round(i.quantity * paise(i.rate)),
+        gap = paise(i.total) - expected;
+      // Up to one rupee is ordinary bill rounding: noted, not counted.
+      if (Math.abs(gap) > 100)
+        add(
+          i,
+          "Calculation mismatch",
+          "high",
+          "Quantity × rate differs from this amount. Check any line adjustments.",
+          "Can you explain the adjustment?",
+          1,
+          expected / 100,
+          i.total,
+          "Recalculation",
+        );
+      else if (Math.abs(gap) > 1) note(i, "Amount differs from quantity × rate by ₹" + (Math.abs(gap) / 100).toFixed(2) + " (rounding).");
+    }
     if (
       support.length &&
       ["Diagnostic", "Procedure", "Surgery"].includes(i.category) &&
@@ -240,11 +264,8 @@ function run(a, docs) {
       );
     const p = cat.resolve(i.name);
     i.product = p?.key || null;
-    i.reference =
-      !uncertain && i.quantity > 0 && i.rate > 0
-        ? reference(i, h, a.demo)
-        : null;
-    if (i.reference && i.rate > i.reference.price) {
+    i.reference = !unreadable && i.quantity > 0 && i.rate > 0 ? reference(i, h, a.demo) : null;
+    if (i.reference && paise(i.rate) > paise(i.reference.price)) {
       const { price, source, date } = i.reference;
       add(
         i,
@@ -258,8 +279,6 @@ function run(a, docs) {
         source,
         date,
       );
-      if (!extras.some((x) => x.id === id))
-        extras.push({ id, total: round((i.rate - price) * i.quantity) });
     }
     for (const r of cat
       .getRates()
@@ -288,17 +307,28 @@ function run(a, docs) {
         );
     }
   }
-  const subtotal = sum(items),
-    complete = items.every(
-      (x) =>
-        (x.total != null && !x.uncertain) || (x.confirmed && x.total != null),
+  const subtotalPaise = items.reduce((n, x) => n + paise(x.total ?? 0), 0),
+    subtotal = subtotalPaise / 100,
+    complete = items.every((x) => x.total != null && !(x.method === "OCR" && x.confidence < 60 && !x.confirmed));
+  const expected = (subtotalPaise + paise(h.tax || 0) - paise(h.discount || 0)) / 100;
+  if (complete && h.subtotal != null && Math.abs(paise(h.subtotal) - subtotalPaise) > 100)
+    add(
+      null,
+      "Subtotal mismatch",
+      "medium",
+      "The listed lines do not add up to the printed subtotal.",
+      "May I have a reconciled itemized statement?",
+      0.9,
+      subtotal,
+      h.subtotal,
+      "Recalculation",
     );
-  const expected = round(subtotal + (h.tax || 0) - (h.discount || 0));
+  // Some bills print amounts that already include tax, so either reading is accepted.
   if (
     complete &&
     h.total != null &&
-    Math.abs(expected - h.total) > 1 &&
-    Math.abs(subtotal - h.total) > 1
+    Math.abs(paise(expected) - paise(h.total)) > 100 &&
+    Math.abs(subtotalPaise - paise(h.total)) > 100
   )
     add(
       null,
@@ -320,7 +350,10 @@ function run(a, docs) {
   }));
   const estimate =
     est?.header?.total ?? (estimated.length ? sum(estimated) : null);
-  a.findings = findings;
+  a.findings = rowsFrom(found, items, h);
+  const priced = a.findings.flatMap((f) =>
+    f.types.includes("Indicative price difference") ? [items.find((i) => i.id === f.itemId)] : [],
+  );
   a.summary = {
     categories,
     subtotal,
@@ -328,9 +361,11 @@ function run(a, docs) {
     complete,
     estimate,
     changes: est ? changes : [],
-    indicative: sum(extras),
+    indicative: priced.reduce((n, i) => n + Math.round((paise(i.rate) - paise(i.reference.price)) * i.quantity), 0) / 100,
+    overcharge: a.findings.reduce((n, f) => n + paise(f.overcharge), 0) / 100,
+    notes,
     unpriced: items.filter((i) => !i.reference).length,
-    balance: h.paid != null && h.total != null ? round(h.total - h.paid) : null,
+    balance: h.paid != null && h.total != null ? (paise(h.total) - paise(h.paid)) / 100 : null,
   };
   a.markModified?.("items");
   a.status = "Completed";
@@ -363,11 +398,9 @@ function letter(a, selected) {
           ". " +
           f.name +
           " – " +
-          f.type +
+          (f.types || [f.type]).join(", ") +
           "\n" +
-          f.why +
-          " " +
-          f.question,
+          (f.reasons || [f]).map((r) => r.why + " " + r.question).join(" "),
       ),
     "I would appreciate an itemized statement and the corresponding dated reports, tariff details and pharmacy slips where applicable. Thank you for your assistance.",
     "Sincerely,\n" + (h.patient || "[Your name]"),

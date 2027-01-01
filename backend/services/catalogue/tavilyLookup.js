@@ -13,20 +13,35 @@ const allowed = (url) => {
   }
 };
 
+const fail = (e, status) => Object.assign(e, { service: "tavily", ...(status ? { status } : {}) });
+const CAUSE = { 401: "key rejected", 429: "rate limit", 432: "plan limit", 433: "pay-as-you-go limit", 434: "capacity" };
+
 async function search(query, get = fetch) {
-  const res = await get("https://api.tavily.com/search", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: "Bearer " + process.env.TAVILY_API_KEY },
-    body: JSON.stringify({
-      query: query + " medicine price MRP composition India",
-      search_depth: "basic",
-      max_results: 6,
-      include_raw_content: "text",
-      include_domains: DOMAINS,
-    }),
-    signal: AbortSignal.timeout(20000),
-  });
-  if (!res.ok) throw Object.assign(Error("Tavily search failed (" + res.status + ")"), { status: res.status });
+  const key = String(process.env.TAVILY_API_KEY || "").trim();
+  let res;
+  try {
+    res = await get("https://api.tavily.com/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      // No max_age_hours: it moves free keys to the flex tier, which returns 434.
+      body: JSON.stringify({
+        query: query + " medicine price MRP composition India",
+        search_depth: "basic",
+        max_results: 5,
+        include_raw_content: "text",
+        include_domains: DOMAINS,
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch (e) {
+    console.error("Tavily request failed:", e.name, e.message);
+    throw fail(e);
+  }
+  if (!res.ok) {
+    const body = String((await res.text?.().catch(() => "")) || "").slice(0, 500);
+    console.error(`Tavily HTTP ${res.status} (${CAUSE[res.status] || "error"}): ${key ? body.replaceAll(key, "[key]") : body}`);
+    throw fail(Error("Tavily search failed (" + res.status + ")"), res.status);
+  }
   return ((await res.json()).results || [])
     .filter((r) => allowed(r.url))
     .slice(0, 5)
@@ -89,7 +104,12 @@ ${JSON.stringify(pages.map((p, source) => ({ source, text: p.text })))}`;
 async function read(query, ask, get) {
   const pages = await search(query, get);
   if (!pages.length) return { items: [], pages };
-  const reply = await ask(PROMPT(query, pages), { extract: true });
+  let reply;
+  try {
+    reply = await ask(PROMPT(query, pages), { extract: true });
+  } catch (e) {
+    throw Object.assign(e, { service: "reader" });
+  }
   const items = (Array.isArray(reply?.items) ? reply.items : [])
     .slice(0, 8)
     .map((x) => Item.safeParse(x))

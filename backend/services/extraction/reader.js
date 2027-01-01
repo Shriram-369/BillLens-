@@ -447,7 +447,8 @@ function header(txt) {
     tax: value("tax|gst"),
     paid: value("paid|amount paid"),
     // A detailed breakup has one subtotal per section, none for the whole bill.
-    subtotal: BREAKUP.test(txt) ? null : value("sub.?total"),
+    // Several subtotals are section totals, not one for the whole bill.
+    subtotal: BREAKUP.test(txt) || (txt.match(/^\W*sub.?total/gim) || []).length > 1 ? null : value("sub.?total"),
   };
 }
 module.exports = {

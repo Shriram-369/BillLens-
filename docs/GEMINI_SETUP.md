@@ -13,13 +13,14 @@ Calls have a timeout. Search-grounded results (/products/live and /products/rese
 
 ## Live prices without Google grounding (Tavily)
 
-Grounding with Google Search needs a paid project for Gemini 3 models. As an alternative set these in backend/.env and restart the API:
+Grounding with Google Search needs a paid project for Gemini 3 models. As an alternative set these in backend/.env and restart the API. A Tavily key selects Tavily on its own; the startup log prints which provider is in use.
 
-    LIVE_SEARCH_PROVIDER=tavily
     TAVILY_API_KEY=your Tavily key
     GEMINI_API_KEY=your Gemini key
     GEMINI_MODEL=a model your key can call
 
 Tavily searches 1mg, PharmEasy, Netmeds, Apollo Pharmacy and Jan Aushadhi. An ordinary Gemini call reads the pages (GEMINI_EXTRACT_MODEL overrides the model). A result is shown only if the name, ingredients, strength, form and rupee price appear in the page. These checks reduce wrong matches but cannot rule them out: a page may list several packs or products close together.
+
+The web is searched only when the catalogue has no current price for what was typed, or when "Check live web price" is pressed. Failures are logged with the HTTP status and response body; `npm --prefix backend run check-keys` tests the Tavily key.
 
 Each lookup uses one Tavily search and one Gemini call. The Additional sources panel uses Google grounding, so it is off in this mode. LIVE_SEARCH_PROVIDER=none turns live price lookups off.

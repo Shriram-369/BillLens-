@@ -9,7 +9,8 @@ const { parse } = require("csv-parse/sync");
 const { rateLimit } = require("express-rate-limit");
 const throttle = rateLimit({ windowMs: 3600000, limit: 40 });
 const get = (k) => cat.all.get(k) || fail("Product unavailable.", 404);
-const { parseLine, withQuantity, readWithVision, sameStrength } = require("../services/extraction/prescription");
+const { parseLine, withQuantity, readWithVision } = require("../services/extraction/prescription");
+const { match, sameStrength } = require("../services/catalogue/match");
 const intelligence = require("../services/catalogue/medicalIntelligenceService");
 router.get("/products/alternatives", (req, res) =>
   res.json(intelligence.localGroup(text.max(120).parse(req.query.q))),
@@ -28,7 +29,7 @@ router.post(
   async (req, res) => {
     res.set("Cache-Control", "no-store");
     res.json({
-      ...(await intelligence.researchProduct(text.parse(req.body.name))),
+      ...(await ai.research(text.max(200).parse(req.body.name))),
       ...intelligence.EPHEMERAL,
     });
   },
@@ -158,6 +159,12 @@ router.post(
         /patient|hospital|demo|date:|prescription|batch|mrp|exp:/i.test(name)
       )
         continue;
+      if (rx) {
+        const found = match(row);
+        for (const p of found.choices) choices.set(p.key, p);
+        lines.push({ ...row, ...found });
+        continue;
+      }
       const hits = cat.search(name, 3),
         exact = cat.resolve(name);
       for (const p of hits) choices.set(p.key, p);
@@ -165,12 +172,10 @@ router.post(
         hits.unshift(exact);
         choices.set(exact.key, exact);
       }
-      if (rx || exact || hits.length || row.quantity)
+      if (exact || hits.length || row.quantity)
         lines.push({
           ...row,
-          key: row.unclear ? "" : (exact && sameStrength(row, exact) ? exact : row.strength && hits.find((h) =>
-            sameStrength(row, h) && `${h.name} ${h.composition || ""}`.toLowerCase().includes(name.split(/\s+/)[0].toLowerCase()) &&
-            String(h.composition || h.name).split("+").length === name.split("+").length))?.key || "",
+          key: (exact && sameStrength(row, exact) && exact.key) || "",
           choices: hits,
         });
     }
@@ -186,6 +191,19 @@ router.post(
     });
   },
 );
+// Re-reads one corrected name from the estimator table.
+router.post("/prescriptions/match", (req, res) => {
+  const row = z
+    .object({
+      name: z.string().trim().min(2).max(160),
+      strength: z.string().max(80).default(""),
+      form: z.string().max(40).default(""),
+      dose: z.string().max(40).default(""),
+      type: z.enum(["Medicine", "Supply"]).optional(),
+    })
+    .parse(req.body);
+  res.json(match(row));
+});
 router.post("/prescriptions/estimate", (req, res) => {
   const lines = z
     .array(
@@ -197,7 +215,8 @@ router.post("/prescriptions/estimate", (req, res) => {
       const p = get(x.key);
       const profile = cat.profile(p);
       const isJan = (y) => y.key.startsWith("ja-");
-      const jan = [p, ...profile.related.filter((r) => cat.formKey(r) && cat.formKey(r) === cat.formKey(p))]
+      // Same ingredient, strength and form, or the guide's own listed generic.
+      const jan = [p, ...profile.related.filter((r) => p.related || (p.form && r.form === p.form))]
         .filter(isJan).map((y) => cat.quote(y, x.quantity)).filter(Boolean).sort((a, b) => a.cost - b.cost)[0];
       const old = !p.price && p.historicalPrice;
       const brand = isJan(p) ? null : cat.quote(old ? { ...p, price: p.historicalPrice } : p, x.quantity);
@@ -207,6 +226,9 @@ router.post("/prescriptions/estimate", (req, res) => {
         name: p.name,
         branded: brand?.cost ?? null,
         brandedOld: Boolean(old && brand),
+        jan: isJan(p),
+        pack: p.pack || "",
+        unitPack: p.count || null,
         generic: jan?.cost ?? null,
         purpose: [].concat(uses || [])[0] || "",
         ...cat.quote(p, x.quantity),
@@ -230,10 +252,7 @@ router.get(["/pharmacies/nearby", "/pharmacies/search"], (req, res) => {
           z.coerce.number().min(-180).max(180).parse(lng),
         ]
       : null;
-  const area = coords ? "" : text.max(60).parse(q).trim();
-  if (/^\d+$/.test(area) && !/^[1-9][0-9]{5}$/.test(area))
-    return res.status(400).json({ error: "Please enter a valid 6-digit Indian PIN code (e.g., 411005) or a city/locality name." });
-  res.json(cat.nearby(area, coords));
+  res.json(cat.nearby(coords ? "" : text.parse(q), coords));
 });
 router.get("/pharmacies/:id", (req, res) =>
   res.json(

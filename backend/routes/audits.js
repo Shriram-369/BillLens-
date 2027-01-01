@@ -133,17 +133,17 @@ async function processAudit(a) {
         method: p.method,
         confidence: p.confidence,
         box: p.boxes?.find((l) => l.text.trim() === i.source)?.box,
+        // Only photo-read lines can be uncertain; text-layer values are checked
+        // against the source line during extraction.
         uncertain:
-          (p.method !== "PDF" &&
-            !(
-              p.confidence >= 90 &&
-              i.total != null &&
-              i.rate != null &&
-              i.quantity > 0 &&
-              Math.abs(i.total - i.rate * i.quantity) < 0.01 &&
-              require("../services/catalogue/catalogue").resolve(i.name)
-            )) ||
-          !!i.ai,
+          p.method !== "PDF" &&
+          !(
+            (p.confidence == null || p.confidence >= 80) &&
+            i.total != null &&
+            i.rate != null &&
+            i.quantity > 0 &&
+            Math.abs(Math.round(i.total * 100) - Math.round(i.quantity * i.rate * 100)) <= 1
+          ),
       })),
     );
     if (a.items.length > 2200) fail("Split this bill into smaller files.");
@@ -224,6 +224,13 @@ router.param("id", async (req, res, next, id) => {
     ...(/^[a-f0-9]{24}$/i.test(id) ? { _id: id } : { sessionId: id }),
   });
   if (!a) fail("Audit unavailable.", 404);
+  // Audits saved before findings were grouped are recalculated once.
+  if (a.status === "Completed" && !a.summary?.notes) {
+    const { letter, chat, revision } = a;
+    engine.run(a, await docs(a));
+    Object.assign(a, { letter, chat, revision });
+    await a.save();
+  }
   req.audit = a;
   next();
 });
@@ -442,6 +449,7 @@ router.post(
               " " +
               a.findings
                 .filter((f) => f.itemId === i.id)
+                .flatMap((f) => f.reasons || [f])
                 .map((f) => f.why + " " + f.question)
                 .join(" "),
           )

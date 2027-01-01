@@ -2,10 +2,7 @@ import { useEffect, useState } from "react";
 import { ScanLine } from "lucide-react";
 
 const STEPS = {
-  bill: ["BillLens is scanning your documents...", "Extracting line items, quantities, and rates...", "Checking for duplicate charges and math errors...", "Comparing rates against reference benchmarks...", "Preparing your itemized audit summary..."],
-  package: ["BillLens is scanning the package...", "Reading product name, strength, and pack size...", "Matching against medical catalogues & Jan Aushadhi rates..."],
-  prescription: ["BillLens is reading your prescription...", "Translating dosage instructions into plain English...", "Calculating quantities from doctor's dosage...", "Estimating branded vs. Jan Aushadhi costs..."],
-  search: ["BillLens is searching Indian medicine prices...", "BillLens is researching missing product details...", "Comparing pack sizes and unit prices..."],
+  search: ["BillLens is researching missing product details...", "Comparing pack sizes and unit prices..."],
 };
 
 export default function DynamicLoader({ mode, size = "card" }) {

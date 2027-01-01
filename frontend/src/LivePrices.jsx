@@ -1,41 +1,80 @@
 import { useEffect, useState } from "react";
 import { api, money } from "./api";
-import DynamicLoader from "./components/common/DynamicLoader";
 import SourceBadge from "./SourceBadge";
 
 const price = (r) => (r.mrp ? money(r.mrp) + (r.old ? " (old listed price)" : "") : "Not available");
 const unit = (r) => (r.perUnit ? money(r.perUnit) + " per unit" : "—");
+const PHARMACIES = [
+  ["1mg", "https://www.1mg.com/search/all?name="],
+  ["PharmEasy", "https://pharmeasy.in/search/all?name="],
+  ["Netmeds", "https://www.netmeds.com/products?q="],
+  ["Apollo", "https://www.apollopharmacy.in/search-medicines/"],
+];
 
-export default function LivePrices({ query }) {
+// Catalogue records come first. The web is asked only when nothing current is
+// listed, or when the person asks for it.
+export default function LivePrices({ query, onBusy = () => {} }) {
   const [local, setLocal] = useState();
   const [live, setLive] = useState();
-  const [busy, setBusy] = useState(true);
+  const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
+  const lookup = async (on = () => true) => {
+    setBusy("web");
+    setMessage("");
+    try {
+      const result = await api("/products/live", { name: query });
+      if (on()) result.message ? setMessage(result.message) : setLive(result);
+    } catch (e) {
+      if (on()) setMessage(e.message);
+    } finally {
+      if (on()) setBusy("");
+    }
+  };
   useEffect(() => {
     let on = true;
     (async () => {
+      setBusy("local");
       try {
         const group = await api("/products/alternatives?q=" + encodeURIComponent(query));
         if (!on) return;
         setLocal(group);
-        if (group.needsLive) {
-          const result = await api("/products/live", { name: query });
-          if (on) result.message ? setMessage(result.message) : setLive(result);
-        }
+        if (group.needsLive) await lookup(() => on);
+        else setBusy("");
       } catch {
-        if (on) setMessage("Live price lookup is temporarily unavailable.");
-      } finally {
-        if (on) setBusy(false);
+        if (on) {
+          setMessage("Price lookup is temporarily unavailable.");
+          setBusy("");
+        }
       }
     })();
     return () => { on = false; };
   }, [query]);
+  useEffect(() => {
+    onBusy(!!busy);
+  }, [busy]);
   // Catalogue records and web results are shown in separate cards, never mixed.
   return (
     <section className="stack">
-      {local?.primary && <Group data={local} />}
-      {busy && <DynamicLoader mode="search" size="inline" />}
-      {message && <p role="status">{message}{local?.primary && " Showing BillLens records."}</p>}
+      {busy === "web" && (
+        <p role="status" className="status-pill">
+          <span className="spinner" aria-hidden="true" />
+          Checking live web prices...
+        </p>
+      )}
+      {message && (
+        <div role="status" className="warn">
+          {message}
+          {local?.primary && " Showing BillLens records."}
+          <div className="actions mt-2">
+            <span>Check a pharmacy:</span>
+            {PHARMACIES.map(([n, url]) => (
+              <a key={n} className="link" href={url + encodeURIComponent(query)} target="_blank" rel="noreferrer">
+                {n} ↗
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
       {live && (
         <Group data={live} live>
           <small>Checked {live.checkedAt.slice(0, 10)}. Not saved by BillLens. Confirm the price on the pack and ask a doctor or pharmacist before switching.</small>
@@ -43,6 +82,14 @@ export default function LivePrices({ query }) {
           {live.suggestions && <iframe title="Google Search suggestions" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={'<base target="_blank">' + live.suggestions} style={{ width: "100%", height: 70, border: 0 }} />}
         </Group>
       )}
+      {local?.primary && !local.needsLive && !live && !busy && (
+        <div>
+          <button type="button" className="secondary" onClick={() => lookup()}>
+            Check live web price
+          </button>
+        </div>
+      )}
+      {local?.primary && <Group data={local} />}
     </section>
   );
 }
@@ -57,7 +104,7 @@ function Group({ data, live, children }) {
       <p><b>{price(primary)}</b> · {unit(primary)}</p>
       <h3>Same Composition Alternatives in India</h3>
       {alternatives.length ? (
-        <div className="table-wrap">
+        <div className="scroll">
           <table>
             <thead><tr><th>Medicine</th><th>Type</th><th>MRP per pack</th><th>Per unit</th></tr></thead>
             <tbody>

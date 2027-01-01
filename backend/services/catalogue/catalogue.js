@@ -15,13 +15,28 @@ const directory = gz("kendras"),
 const days = ["2026-10-25", "2026-11-16", "2026-12-03", "2026-12-21"];
 const history = {},
   base = [];
+// Common reading and typing slips for supply words. Medicine names are never rewritten.
+const SLIPS = {
+  canula: "cannula", cannual: "cannula", canulla: "cannula", cannulla: "cannula",
+  razer: "razor", syrange: "syringe", syrinje: "syringe", bandege: "bandage", bandaid: "bandage",
+  guaze: "gauze", guage: "gauge", cathetor: "catheter", cathether: "catheter", sergical: "surgical",
+  fixater: "fixator", fixtor: "fixator", strile: "sterile", sterlie: "sterile", nebulisor: "nebulizer",
+};
+const fixSpelling = (s) =>
+  String(s)
+    .replace(/[a-z]+/gi, (w) => {
+      const fixed = SLIPS[w.toLowerCase()];
+      if (!fixed) return w;
+      return w[0] === w[0].toUpperCase() ? fixed[0].toUpperCase() + fixed.slice(1) : fixed;
+    })
+    .replace(/\s+/g, " ")
+    .trim();
 const canonical = (s) =>
-  norm(s)
+  norm(fixSpelling(s))
     .replace(/\bb\.\s*p\./g, " ")
     .replace(/(\d)\s+(mg|mcg|ml|iu|g|cm|mm)\b/g, "$1$2")
     .replace(/\b(ip|bp|usp|b\.p\.|and|hand|of)\b/g, " ")
     .replace(/\bi\.v\.?/g, "iv")
-    .replace(/\b(strile|sterlie)\b/g, "sterile")
     .replace(/\b(pcm|acetaminophen)\b/g, "paracetamol")
     .replace(/\btab(s)?\b/g, "tablet")
     .replace(/\bcap(s)?\b/g, "capsule")
@@ -120,6 +135,7 @@ for (const name of [
   "Digital thermometer",
   "Insulin pen needle",
   "Surgical cotton roll",
+  "Razor",
 ])
   base.push({
     key: "guide-" + base.length,
@@ -164,7 +180,9 @@ function brand(n) {
     )
       ? formKey(single[1] + " " + single[2] + " " + simple[1])
       : null;
+  const units = +pack.match(/(?:strip|bottle) of (\d+) (?:tablet|capsule)/i)?.[1] || null;
   return {
+    count: units,
     key: "brand-" + id,
     kind: "Medicine",
     name,
@@ -273,7 +291,6 @@ function search(raw, limit = 24) {
   let q = canonical(raw)
     .replace(/^ors\b/, "oral rehydration")
     .replace(/^bp (monitor|machine)$/, "blood pressure monitor")
-    .replace("canula", "cannula")
     .replace("venflon", "cannula");
   q = q.replace(/\bsize (?=\d)/g, "").replace(/^dolo650$/, "dolo 650");
   const exactProduct = exact.get(q);
@@ -340,6 +357,37 @@ function search(raw, limit = 24) {
     ...local.slice(front),
   ].slice(0, limit);
 }
+const tokens = (s) =>
+  canonical(s)
+    .replace(/^ors\b/, "oral rehydration")
+    .replace(/(\d)(mg|mcg)\b/g, "$1")
+    .split(" ")
+    .filter(Boolean);
+// Every typed word must be a whole word of the product, so "ORS" never means "Orsacot".
+function wordsMatch(query, p, prefix = false) {
+  const have = tokens(`${p.name} ${p.composition || ""} ${p.search || ""}`);
+  return tokens(query).every((t) => have.some((h) => h === t || (prefix && t.length > 3 && h.startsWith(t))));
+}
+// One letter added, dropped or swapped.
+function oneEdit(a, b) {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (a[i] === b[i]) i++;
+  return a.slice(i + (a.length >= b.length)) === b.slice(i + (b.length >= a.length));
+}
+// Brand names spelt almost like the one read, ignoring spaces.
+function nearNames(name, limit = 4) {
+  const q = norm(name).replace(/ /g, ""),
+    out = [];
+  if (q.length < 5) return out;
+  for (let n = 0; n < labels.length && out.length < limit; n++) {
+    if (labels[n][0] !== q[0]) continue;
+    const words = labels[n].split(" ");
+    if (oneEdit(q, words[0]) || (words[1] && oneEdit(q, words[0] + words[1]))) out.push(brand(n));
+  }
+  return out;
+}
 function guidesFor(text = "") {
   return text.split("+").map((part) => {
     const name = norm(part.replace(/\(.*?\)|\b\d+(\.\d+)?\s*(mg|mcg|g|ml|iu)\b|%/gi, " "));
@@ -404,16 +452,7 @@ function nearby(q, coords) {
     )
       result.push({ code, city, state, pin, address, km });
   }
-  let match = "direct";
-  if (!result.length && /^[1-9][0-9]{5}$/.test(q)) {
-    for (const [code, state, city, pin, address] of directory.rows)
-      if (String(pin).startsWith(q.slice(0, 3))) result.push({ code, city, state, pin, address, km: null });
-    result.sort((a, b) => Math.abs(a.pin - q) - Math.abs(b.pin - q));
-    if (result.length) match = "district";
-  }
   return {
-    match,
-    locator: "https://janaushadhi.gov.in/",
     date: directory.asOf,
     stores: result.sort((a, b) => (a.km ?? 99) - (b.km ?? 99)).slice(0, 12),
   };
@@ -435,6 +474,10 @@ function brandsWhere(test, limit = 3000) {
   return found;
 }
 module.exports = {
+  fixSpelling,
+  tokens,
+  wordsMatch,
+  nearNames,
   brandsWhere,
   all,
   brandCount: brandRows.length,

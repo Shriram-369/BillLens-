@@ -8,8 +8,14 @@ const available = () =>
     E.GEMINI_MODEL &&
     E.GEMINI_DOCUMENT_PROCESSING !== "false"
   );
-// Where live price lookups come from: "gemini" (Google Search grounding), "tavily" or "none".
-const provider = () => (E.LIVE_SEARCH_PROVIDER || "gemini").trim().toLowerCase();
+// Where live price lookups come from: "tavily", "gemini" (Google Search grounding) or "none".
+// A Tavily key selects Tavily, so an old LIVE_SEARCH_PROVIDER=gemini line cannot override it.
+const provider = () => {
+  const chosen = (E.LIVE_SEARCH_PROVIDER || "").trim().toLowerCase();
+  if (chosen === "none") return "none";
+  if ((E.TAVILY_API_KEY || "").trim()) return "tavily";
+  return chosen || "gemini";
+};
 const web = () =>
   provider() === "gemini" &&
   !!(
@@ -91,10 +97,9 @@ async function research(name) {
       );
       const meta = response.candidates?.[0]?.groundingMetadata,
         facts = [];
-      for (const raw of String(response.text || "").replace(/```[a-z]*/gi, "").split("\n")) {
+      for (const raw of (response.text || "").split("\n")) {
         const [field, value, pack, price] = raw
           .trim()
-          .replace(/^[-*•\s]+|\*\*/g, "")
           .split("|")
           .map((x) => x.trim());
         if (
@@ -159,7 +164,6 @@ async function research(name) {
         facts,
         suggestions: meta?.searchEntryPoint?.renderedContent,
         message: facts.length ? "" : "No additional sourced details found.",
-        ok: true,
       };
     } catch {
       return {

@@ -15,7 +15,7 @@ export default function Summary({ a }) {
       over > 0 ? "kpi-warn" : "kpi-ok",
     ],
     ["Verified Items", clean.length, `No flag raised · ${compared} had a reference price`, ""],
-    ["Needs Review", a.findings.length, a.findings.length === 1 ? "flagged finding" : "flagged findings", ""],
+    ["Needs Review", a.findings.length, (a.findings.length === 1 ? "flagged row" : "flagged rows") + " · one per charge", ""],
   ];
   return (
     <section aria-label="Bill summary" className="grid grid-cols-2 lg:grid-cols-4 gap-3">

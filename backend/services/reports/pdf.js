@@ -49,7 +49,7 @@ function report(res, a, draft) {
         a.items.length +
         " items   /   " +
         a.findings.length +
-        " findings",
+        " flagged rows",
     );
     p(
       ["high", "medium", "low"]
@@ -67,7 +67,9 @@ function report(res, a, draft) {
         "    Calculated " +
         fmt(a.summary.expected) +
         "    Indicative price difference " +
-        fmt(a.summary.indicative),
+        fmt(a.summary.indicative) +
+        "    Potential overcharge (unconfirmed) " +
+        fmt(a.summary.overcharge),
     );
     for (const w of a.warnings) p(w);
     heading("Charges and references");
@@ -97,12 +99,18 @@ function report(res, a, draft) {
       );
     }
     for (const f of a.findings) {
-      heading(f.risk.toUpperCase() + "    " + f.name + "   /   " + f.type);
-      p(f.why + " " + f.question);
+      heading(f.risk.toUpperCase() + "    " + f.name + "   /   " + (f.types || [f.type]).join(", "));
+      for (const r of f.reasons || [f]) {
+        p(r.why + " " + r.question);
+        if (r.ref != null) p(r.source + "   " + fmt(r.ref) + "    Difference " + fmt(r.diff));
+      }
       const item = a.items.find((x) => x.id === f.itemId);
       if (item) p("Evidence · page " + item.page + "   " + item.source);
-      if (f.ref != null)
-        p(f.source + "   " + fmt(f.ref) + "    Difference " + fmt(f.diff));
+      if (f.overcharge > 0) p("Potential overcharge (unconfirmed): " + fmt(f.overcharge));
+    }
+    if (a.summary.notes?.length) {
+      heading("Data quality notes (not counted as findings)");
+      for (const n of a.summary.notes) p(n.name + "   " + n.text);
     }
     if (a.summary.changes.length) {
       heading("Estimate and final bill");
