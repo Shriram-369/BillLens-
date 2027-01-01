@@ -25,9 +25,7 @@ const docs = (a) =>
 const states = [
   "Uploading",
   "Reading documents",
-  "Extracting charges",
-  "Checking amounts and prices",
-  "Ready",
+  "Review extracted details",
 ];
 async function add(a, files, user) {
   const max = +process.env.DOCUMENT_RETENTION_DAYS || 30,
@@ -62,39 +60,38 @@ async function processAudit(a) {
   try {
     a.warnings = [];
     const documents = await docs(a);
-    for (const d of documents) {
-      try {
-        const pages = await reader.read(await reader.load(d));
-        const content = pages.map((p) => p.text).join("\n");
-        if (!d.locked) d.type = reader.classify(d.filename, content);
-        d.header = reader.header(content);
-        if (content.length > 500000) throw Error("Split PDF");
-        const detail = pages.findIndex((p) => reader.BREAKUP.test(p.text));
-        for (const [n, p] of pages.entries()) {
-          if (!p.text.trim())
-            a.warnings.push(d.filename + " · unreadable page");
+    // Documents and their pages are read in parallel; the AI helper limits
+    // how many requests are in flight. Warnings stay in document order.
+    const read = await Promise.all(
+      documents.map(async (d) => {
+        const warnings = [];
+        try {
+          const pages = await reader.read(await reader.load(d));
+          const content = pages.map((p) => p.text).join("\n");
+          if (!d.locked) d.type = reader.classify(d.filename, content);
+          d.header = reader.header(content);
+          if (content.length > 500000) throw Error("Split PDF");
+          const detail = pages.findIndex((p) => reader.BREAKUP.test(p.text));
           if (["bill", "estimate", "pharmacy"].includes(d.type))
-            p.items = n < detail ? [] : await reader.extract(p);
-          if (p.fallback)
-            a.warnings.push("Used local table parsing for " + d.filename);
-          if (p.method !== "PDF")
-            a.warnings.push(
-              d.filename + " · " + p.method + " · check uncertain text.",
+            await Promise.all(
+              pages.map(async (p, n) => (p.items = n < detail ? [] : await reader.extract(p))),
             );
+          for (const p of pages) {
+            if (!p.text.trim()) warnings.push(d.filename + " · unreadable page");
+            if (p.fallback) warnings.push("Used local table parsing for " + d.filename);
+            if (p.method !== "PDF")
+              warnings.push(d.filename + " · " + p.method + " · check uncertain text.");
+          }
+          d.pages = pages;
+          await d.save();
+        } catch {
+          d.pages = [];
+          warnings.push("Unable to read " + d.filename + ". Try an unlocked PDF or clear photo.");
         }
-        d.pages = pages;
-        await d.save();
-      } catch {
-        d.pages = [];
-        a.warnings.push(
-          "Unable to read " +
-            d.filename +
-            ". Try an unlocked PDF or clear photo.",
-        );
-      }
-    }
-    a.stage = states[2];
-    await a.save();
+        return warnings;
+      }),
+    );
+    a.warnings.push(...read.flat());
     const usable = documents.filter((d) =>
       d.pages.some((p) => p.items?.length),
     );
@@ -147,9 +144,9 @@ async function processAudit(a) {
       })),
     );
     if (a.items.length > 2200) fail("Split this bill into smaller files.");
-    a.stage = states[3];
-    await a.save();
-    engine.run(a, documents);
+    // The audit waits until the reader's values have been looked over.
+    a.status = "Review";
+    a.stage = states[2];
     await a.save();
   } catch (e) {
     await Audit.updateOne(
@@ -256,7 +253,7 @@ router.post(
   "/:id/upload",
   reader.upload.array("files"),
   async ({ audit: a, files, user }, res) => {
-    if (!files?.length || a.status === "Processing" || a.status === "Completed")
+    if (!files?.length || ["Processing", "Review", "Completed"].includes(a.status))
       fail("Create a new audit or add a file to an unfinished upload.");
     await add(a, files, user);
     res.json({ ok: true });
@@ -301,32 +298,7 @@ router.get(
 router.post(["/:id/process", "/:id/extract"], async ({ audit }, res) =>
   res.status(202).json(await start(audit)),
 );
-router.use("/:id", (req, res, next) => {
-  if (req.audit.status !== "Completed") fail("Complete the audit first.", 409);
-  next();
-});
-router.get("/:id/findings", ({ audit }, res) => res.json(audit.findings));
-router.get("/:id/items", ({ audit }, res) => res.json(audit.items));
-router.get("/:id/items/:item", ({ audit, params }, res) =>
-  res.json(
-    audit.items.find((i) => i.id === params.item) || fail("Missing item.", 404),
-  ),
-);
-router.get("/:id/evidence", ({ audit }, res) =>
-  res.json(
-    audit.items.map(({ id, source, page, box, document }) => ({
-      id,
-      source,
-      page,
-      box,
-      document,
-    })),
-  ),
-);
-router.get("/:id/estimate-comparison", ({ audit }, res) =>
-  res.json(audit.summary.changes),
-);
-router.put("/:id/extracted-data", async ({ audit: a, body }, res) => {
+function applyEdits(a, body) {
   if (body.revision !== a.revision)
     fail("This bill changed. Reload it first.", 409);
   const optional = z.string().max(120).optional();
@@ -339,6 +311,7 @@ router.put("/:id/extracted-data", async ({ audit: a, body }, res) => {
         patient: optional,
         date: optional,
         total: z.number().nullable().optional(),
+        subtotal: z.number().nullable().optional(),
         discount: z.number().nullable().optional(),
         tax: z.number().nullable().optional(),
         scope: optional,
@@ -374,15 +347,50 @@ router.put("/:id/extracted-data", async ({ audit: a, body }, res) => {
         method: prev?.method || "Manual",
       };
     });
+}
+const auditable = (a) => {
+  if (!["Review", "Completed"].includes(a.status)) fail("Read the documents first.", 409);
+};
+router.put("/:id/extracted-data", async ({ audit: a, body }, res) => {
+  auditable(a);
+  applyEdits(a, body);
   engine.run(a, await docs(a));
   await a.save();
   res.json(a);
 });
-router.post("/:id/analyze", async ({ audit: a }, res) => {
+// "Next: Run Audit". Values corrected on that screen are sent along with it.
+router.post("/:id/analyze", async ({ audit: a, body }, res) => {
+  auditable(a);
+  if (body?.items) applyEdits(a, body);
   engine.run(a, await docs(a));
   await a.save();
   res.json(a);
 });
+router.use("/:id", (req, res, next) => {
+  if (req.audit.status !== "Completed") fail("Complete the audit first.", 409);
+  next();
+});
+router.get("/:id/findings", ({ audit }, res) => res.json(audit.findings));
+router.get("/:id/items", ({ audit }, res) => res.json(audit.items));
+router.get("/:id/items/:item", ({ audit, params }, res) =>
+  res.json(
+    audit.items.find((i) => i.id === params.item) || fail("Missing item.", 404),
+  ),
+);
+router.get("/:id/evidence", ({ audit }, res) =>
+  res.json(
+    audit.items.map(({ id, source, page, box, document }) => ({
+      id,
+      source,
+      page,
+      box,
+      document,
+    })),
+  ),
+);
+router.get("/:id/estimate-comparison", ({ audit }, res) =>
+  res.json(audit.summary.changes),
+);
 router.get("/:id/report", ({ audit }, res) => pdf(res, audit));
 router.patch("/:id/resolution", async ({ audit, body }, res) => {
   audit.resolution = z

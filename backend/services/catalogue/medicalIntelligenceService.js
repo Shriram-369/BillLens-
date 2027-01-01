@@ -36,6 +36,25 @@ function row(p) {
   };
 }
 
+// A likely correct spelling of a name the catalogue does not know at all. It is
+// returned only when one near spelling clearly dominates, and is always shown.
+function spelling(query) {
+  let changed = false;
+  const fixed = String(query).split(/\s+/).map((word) => {
+    if (!/^[a-z]{6,}$/i.test(word) || cat.search(word, 1).length) return word;
+    const count = new Map();
+    for (const p of cat.nearNames(word, 60)) {
+      const first = p.name.split(/[\s-]+/)[0];
+      count.set(first, (count.get(first) || 0) + 1);
+    }
+    const [best, next] = [...count].sort((a, b) => b[1] - a[1]);
+    if (!best || (next && best[1] < 3 * next[1])) return word;
+    changed = true;
+    return best[0];
+  });
+  return changed ? fixed.join(" ") : "";
+}
+
 function localGroup(query) {
   const wanted = String(query).toLowerCase().trim();
   // The brand the person typed comes first; otherwise the best catalogue match.
@@ -44,7 +63,7 @@ function localGroup(query) {
     cat.search(query, 10).find((p) => compositionKey(p) && cat.wordsMatch(query, p));
   // Local first: a current catalogue price for what was typed needs no web call.
   const stocked = cat.search(query, 10).some((p) => p.price && cat.wordsMatch(query, p));
-  if (!first) return { primary: null, alternatives: [], needsLive: !stocked };
+  if (!first) return { primary: null, alternatives: [], needsLive: !stocked, suggestion: stocked ? "" : spelling(query) };
   const key = compositionKey(first);
   const found = new Map();
   const [generic, strength] = key.split("|")[0].split(":");
@@ -103,8 +122,30 @@ async function liveLookup(query, local, ask = ai.ask) {
   };
 }
 
-async function tavilyLookup(query, local, ask = ai.ask, get) {
-  const { items, pages } = await tavily.read(query, ask, get);
+async function tavilyLookup(typed, local, ask = ai.ask, get) {
+  const corrected = spelling(typed),
+    query = corrected || typed;
+  const { items, pages, seen } = await tavily.read(query, ask, get);
+  const note = corrected ? { corrected, typed } : {};
+  try {
+    return { ...confirmed(query, local, items, pages), ...note };
+  } catch (e) {
+    if (e.code !== "NO_MATCH" || !seen.length) throw e;
+  }
+  // Nothing passed the checks, but the pages do state prices: show them as such.
+  const prices = seen.map((s) => s.price);
+  return {
+    ...EPHEMERAL,
+    ...note,
+    unconfirmed: true,
+    range: { low: Math.min(...prices), high: Math.max(...prices) },
+    mentions: seen,
+    sources: seen.map(({ title, url }) => ({ title, url })),
+    checkedAt: new Date().toISOString(),
+  };
+}
+
+function confirmed(query, local, items, pages) {
   const primary = items[0];
   const word = String(query).toLowerCase().split(/[^a-z]+/).find((w) => w.length > 2);
   if (!primary || (word && !`${primary.name} ${primary.composition}`.toLowerCase().includes(word)))
@@ -145,4 +186,4 @@ function failure(e) {
   return "Live price lookup is temporarily unavailable.";
 }
 
-module.exports = { compositionKey, localGroup, liveLookup, tavilyLookup, lookup, enabled, failure, EPHEMERAL };
+module.exports = { spelling, compositionKey, localGroup, liveLookup, tavilyLookup, lookup, enabled, failure, EPHEMERAL };

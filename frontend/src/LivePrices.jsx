@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, money } from "./api";
 import SourceBadge from "./SourceBadge";
 
@@ -75,7 +76,17 @@ export default function LivePrices({ query, onBusy = () => {} }) {
           </div>
         </div>
       )}
-      {live && (
+      {(live?.corrected || local?.suggestion) && (
+        <p role="status" className="notice">
+          {live?.corrected ? (
+            <>Showing web results for <b>{live.corrected}</b> (you typed “{live.typed}”). Check this is the medicine you meant. <Link className="link" to={"/check-price/results?q=" + encodeURIComponent(live.corrected)}>See BillLens records for {live.corrected}</Link></>
+          ) : (
+            <>Did you mean <Link className="link" to={"/check-price/results?q=" + encodeURIComponent(local.suggestion)}>{local.suggestion}</Link>?</>
+          )}
+        </p>
+      )}
+      {live?.unconfirmed && <Unconfirmed data={live} />}
+      {live?.primary && (
         <Group data={live} live>
           <small>Checked {live.checkedAt.slice(0, 10)}. Not saved by BillLens. Confirm the price on the pack and ask a doctor or pharmacist before switching.</small>
           <ul>{live.sources.map((s, i) => <li key={i}><a className="link" href={s.url} target="_blank" rel="noreferrer">{s.title}</a></li>)}</ul>
@@ -91,6 +102,26 @@ export default function LivePrices({ query, onBusy = () => {} }) {
       )}
       {local?.primary && <Group data={local} />}
     </section>
+  );
+}
+
+// Prices read straight off listing pages: pack and strength were not checked.
+function Unconfirmed({ data }) {
+  const { low, high } = data.range;
+  return (
+    <article aria-label="Unconfirmed web prices">
+      <span className="badge quality">Unconfirmed live estimate</span>
+      <h2>{low === high ? money(low) : money(low) + " – " + money(high)}</h2>
+      <p>These prices were printed on the pages below, but BillLens could not match them to an exact strength and pack. Open a page and check before relying on a figure.</p>
+      <ul>
+        {data.mentions.map((m) => (
+          <li key={m.url}>
+            <a className="link" href={m.url} target="_blank" rel="noreferrer">{m.title} ↗</a> · {money(m.price)}
+          </li>
+        ))}
+      </ul>
+      <small>Checked {data.checkedAt.slice(0, 10)}. Not saved by BillLens.</small>
+    </article>
   );
 }
 

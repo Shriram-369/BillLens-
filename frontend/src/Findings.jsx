@@ -53,9 +53,7 @@ function Details({ r, a, open }) {
       {reasons.map((x) => (
         <div key={x.type}>
           <b>{x.type}</b>
-          <p>
-            {x.why} {x.question}
-          </p>
+          <p>{x.why}</p>
         </div>
       ))}
       {!finding && <p>{r.reason}.</p>}
@@ -99,7 +97,7 @@ const plainRow = (i) => ({
 });
 
 export default function Findings({ a }) {
-  const [filter, setFilter] = useState("all"),
+  const [filter, setFilter] = useState("items"),
     [cat, setCat] = useState(""),
     [sort, setSort] = useState({ key: "", dir: 1 }),
     [q, setQ] = useState(""),
@@ -112,7 +110,9 @@ export default function Findings({ a }) {
   const rows = (filter === "items" ? all : flagged.filter((r) => match(filter)(r.finding))).filter(
     (r) => (!cat || r.category === cat) && r.name.toLowerCase().includes(q.trim().toLowerCase()),
   );
-  if (sort.key)
+  // Unless a column is chosen, flagged rows come first, highest priority on top.
+  if (!sort.key) rows.sort((x, y) => rank(x) - rank(y));
+  else
     rows.sort((x, y) => {
       const [a1, b1] = [value(x), value(y)];
       return sort.dir * (typeof a1 === "number" ? a1 - b1 : String(a1).localeCompare(String(b1)));
@@ -122,7 +122,7 @@ export default function Findings({ a }) {
   return (
     <section className="table-card" aria-labelledby="findings-title">
       <div className="table-tools">
-        <h2 id="findings-title">Flagged findings</h2>
+        <h2 id="findings-title">Bill lines</h2>
         <div className="actions" role="group" aria-label="Filter rows">
           {[...FILTERS.map(([id, label]) => [id, id === "all" ? "All flagged" : label]), ["items", "All Items"]].map(([id, label]) => (
             <button type="button" key={id} className={"pill " + (filter === id ? "active" : "")} aria-pressed={filter === id} onClick={() => setFilter(id)}>
@@ -140,6 +140,12 @@ export default function Findings({ a }) {
           </select>
         </div>
       </div>
+      {!a.findings.length && filter === "items" && (
+        <p role="status" className="p-4">
+          No discrepancies found in this bill.
+          {unpriced > 0 && ` ${unpriced} of ${a.items.length} lines had no reference price, so their rates were not compared.`}
+        </p>
+      )}
       {!a.findings.length && filter === "all" ? (
         <div className="empty">
           <ShieldCheck aria-hidden="true" />

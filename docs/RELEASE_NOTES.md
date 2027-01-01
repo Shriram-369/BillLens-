@@ -1,3 +1,13 @@
+# Review step, cleaner results and live price fallback
+
+- Step 2 now stops after reading and shows the bill for correction. The audit runs only on "Next: Run Audit".
+- Results open on All items, with flagged rows on top.
+- The detail panel has one plain summary, no empty benchmark card and no billing-desk question.
+- Pages and files are read in parallel (up to four AI requests at once). Pictures sent to Gemini are resized to at most 1600px wide JPEG.
+- Tavily lookups log the result count and titles. A misspelt brand is corrected and the correction is shown.
+- When no price passes the checks, prices printed on matching pages are shown as an unconfirmed range with links. Nothing is stored.
+- API change: POST /process now ends in status Review; call POST /analyze to audit.
+
 # Audit, search and screen overhaul
 
 - One results row per bill line, with every reason on it. Photo-reading notes are listed separately and never counted.

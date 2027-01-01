@@ -3,7 +3,7 @@ import { X, Mail } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { base, useApp, useLoad } from "./api";
 import ProductInfo, { Candidates, Research } from "./ProductInfo";
-import { WHY_IT_MATTERS, calculation, inr, scheme } from "./evidence";
+import { calculation, inr, scheme } from "./evidence";
 
 export function RiskPill({ risk }) {
   return risk ? <span className={"badge " + risk}>{risk}</span> : null;
@@ -112,15 +112,11 @@ export default function EvidenceDrawer({ a, row: f, close }) {
       <div className="drawer-body stack">
         <section className="callout">
           <h3>In plain English</h3>
-          {(f.reasons || [f]).map((r) => (
-            <div key={r.type}>
-              <p>{r.why}{!flagged && "."}</p>
-              {WHY_IT_MATTERS[r.type] && <p>{WHY_IT_MATTERS[r.type]}</p>}
-            </div>
-          ))}
-          {purpose && <p>{purpose}</p>}
+          <p>
+            {[...new Set((f.reasons || [f]).map((r) => r.why.replace(/\.?$/, ".")))].join(" ")}
+          </p>
         </section>
-        <div className="grid sm:grid-cols-2 gap-3">
+        <div className={"grid gap-3" + (rate ? " sm:grid-cols-2" : "")}>
           <section className="compare" aria-label="Your bill">
             <h3>Your Bill</h3>
             {i ? (
@@ -143,9 +139,9 @@ export default function EvidenceDrawer({ a, row: f, close }) {
               />
             )}
           </section>
+          {rate && (
           <section className="compare" aria-label="Reference benchmark">
             <h3>Reference Benchmark</h3>
-            {rate ? (
               <Facts
                 rows={[
                   ["Scheme", scheme(rate.source)],
@@ -158,10 +154,8 @@ export default function EvidenceDrawer({ a, row: f, close }) {
                   ["Source", rate.source],
                 ]}
               />
-            ) : (
-              <p>No reference price available for this item</p>
-            )}
           </section>
+          )}
         </div>
         <section>
           <h3>How it adds up</h3>
@@ -170,12 +164,6 @@ export default function EvidenceDrawer({ a, row: f, close }) {
               <p key={line}>{line}</p>
             ))}
           </div>
-        </section>
-        <section className="callout">
-          <h3>Ask the billing desk</h3>
-          {[...new Set((f.reasons || [f]).map((r) => r.question))].map((q) => (
-            <p key={q}>{q}</p>
-          ))}
         </section>
         {(i || f.type === "Supporting record missing") && (
           <section>
@@ -196,6 +184,7 @@ export default function EvidenceDrawer({ a, row: f, close }) {
                 .map((x) => <small key={x.id}>Checked {x.filename}</small>)}
           </section>
         )}
+        {purpose && <p>{purpose}</p>}
         {!product && purpose && (
           <Research name={/mri/i.test(f.name) ? "MRI scan" : "Complete blood count"} />
         )}

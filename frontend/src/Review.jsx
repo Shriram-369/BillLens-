@@ -15,9 +15,10 @@ const COLUMNS = [["name", "Item Name"], ["quantity", "Qty"], ["rate", "Rate (₹
 const NUMERIC = ["quantity", "rate", "total"];
 const mismatch = (r) => NUMERIC.every((k) => r[k] != null) && Math.abs(r.quantity * r.rate - r.total) > 0.01;
 
-export default function Review({ a, url }) {
+// Used twice: before the audit (Step 2, `onRun`) and to correct a finished one.
+export default function Review({ a, url, onRun, onReread }) {
   const [items, set] = useState(() => a.items.map((r, i) => ({ ...r, rowKey: r.id || "row" + i }))),
-    [amounts, setAmounts] = useState({ total: a.header.total ?? "", tax: a.header.tax ?? "", discount: a.header.discount ?? "" }),
+    [amounts, setAmounts] = useState({ subtotal: a.header.subtotal ?? "", total: a.header.total ?? "", tax: a.header.tax ?? "", discount: a.header.discount ?? "" }),
     [busy, setBusy] = useState(false),
     { notify } = useApp(),
     nav = useNavigate();
@@ -28,17 +29,27 @@ export default function Review({ a, url }) {
   async function save(e) {
     e.preventDefault();
     const header = form(e);
-    for (const k of ["tax", "discount", "total"]) header[k] = header[k] === "" ? null : +header[k];
+    for (const k of ["subtotal", "tax", "discount", "total"]) header[k] = header[k] === "" ? null : +header[k];
     setBusy(true);
+    const body = { items: items.map(({ rowKey, ...r }) => r), revision: a.revision, header: { ...header, exTax: !!header.exTax } };
     try {
-      await api(url + "/extracted-data", { items: items.map(({ rowKey, ...r }) => r), revision: a.revision, header: { ...header, exTax: !!header.exTax } }, "put");
+      if (onRun) {
+        // A document with no charge lines, such as a prescription, has nothing to send back.
+        await api(url + "/analyze", items.length ? body : {});
+        return onRun();
+      }
+      await api(url + "/extracted-data", body, "put");
       nav("../results", { relative: "path" });
     } catch (e) {
       notify(e.message);
       setBusy(false);
     }
   }
-  const saveButton = <button className="btn" form="review-form" disabled={busy}>{busy ? "Saving…" : "Save & recalculate"}</button>;
+  const saveButton = (
+    <button className="btn" form="review-form" disabled={busy}>
+      {onRun ? (busy ? "Running audit…" : "Next: Run Audit →") : busy ? "Saving…" : "Save & recalculate"}
+    </button>
+  );
   const field = (name, label, props = {}) => (
     <label key={name}>
       {label}
@@ -49,14 +60,17 @@ export default function Review({ a, url }) {
   );
   return (
     <div className="stack">
-      <Link className="link" to="../results" relative="path">← Back to Audit results</Link>
+      {!onRun && <Link className="link" to="../results" relative="path">← Back to Audit results</Link>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2>Correct bill details</h2>
-          <p>Saving recalculates all findings and resets the old clarification letter and conversation.</p>
+          <h2>{onRun ? "Check what we read" : "Correct bill details"}</h2>
+          <p>{onRun ? "Fix any reading mistakes, then run the audit." : "Saving recalculates all findings and resets the old clarification letter and conversation."}</p>
         </div>
-        {saveButton}
+        {!onRun && saveButton}
       </div>
+      {onRun && a.warnings.length > 0 && (
+        <ul className="warn">{[...new Set(a.warnings)].map((w) => <li key={w}>{w}</li>)}</ul>
+      )}
       <details className="rv-card">
         <summary>Document types</summary>
         <p>Changing a type rereads the original files straight away. Unsaved edits on this page are lost.</p>
@@ -66,7 +80,7 @@ export default function Review({ a, url }) {
             <select value={d.type} onChange={async (e) => {
               try {
                 await api(url + "/documents/" + d.id, { type: e.target.value, primary: true }, "patch");
-                nav("../processing", { relative: "path" });
+                onReread ? onReread() : nav("../processing", { relative: "path" });
               } catch (e) { notify(e.message); }
             }}>
               {TYPES.map((v) => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}
@@ -82,9 +96,10 @@ export default function Review({ a, url }) {
             {field("patient", "Patient Name")}
             {field("number", "Bill Number")}
             {field("date", "Bill Date", { placeholder: "YYYY-MM-DD" })}
-            {field("total", "Total Amount (₹)")}
+            {field("subtotal", "Subtotal on bill (₹)")}
             {field("tax", "Tax (₹)")}
             {field("discount", "Discount (₹)")}
+            {field("total", "Printed Total (₹)")}
             {field("scope", "Import Scope (optional)")}
           </div>
         </article>
@@ -110,7 +125,7 @@ export default function Review({ a, url }) {
             {[...COLUMNS.map((c) => c[1]), "Verified", "Actions"].map((h, i) => <span key={h} className={i > 0 && i < 4 ? "rv-num" : ""}>{h}</span>)}
           </div>
           {items.map((r, i) => (
-            <div key={r.rowKey} className={"rv-row" + (mismatch(r) ? " rv-warn" : "")}>
+            <div key={r.rowKey} className={"rv-row" + (mismatch(r) || (r.uncertain && !r.confirmed) ? " rv-warn" : "")}>
               {COLUMNS.map(([k, label]) => (
                 <label key={k}>
                   <span>{label}</span>
@@ -133,6 +148,7 @@ export default function Review({ a, url }) {
                 <Trash2 size={18} aria-hidden="true" />
               </button>
               {mismatch(r) && <small>Qty × Rate is {money(r.quantity * r.rate)}, not {money(r.total)}.</small>}
+              {r.uncertain && !r.confirmed && <small>Read from a photo. Compare with the original, then tick Verified.</small>}
             </div>
           ))}
           <div className="flex flex-wrap items-center justify-between gap-3 mt-3">

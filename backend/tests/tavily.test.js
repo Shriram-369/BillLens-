@@ -52,3 +52,38 @@ test("the request is a plain basic search and errors are logged with their body"
   assert.match(log.mock.calls[0].arguments[0], /HTTP 401 \(key rejected\): bad key \[key\]/);
   delete process.env.TAVILY_API_KEY;
 });
+
+test("a misspelt name is corrected and the correction is reported", async () => {
+  const text = "Augmentin 625 Duo Tablet. Amoxycillin (500mg) + Clavulanic Acid (125mg). MRP ₹201.5";
+  let asked;
+  const get = async (url, options) => ((asked = JSON.parse(options.body).query), web([page("https://www.1mg.com/aug", text)])());
+  const found = { name: "Augmentin 625 Duo Tablet", composition: "Amoxycillin (500mg) + Clavulanic Acid (125mg)", form: "Tablet", mrp: 201.5, source: 0 };
+  const r = await tavilyLookup("augumentin", null, ask(found), get);
+  assert.match(asked, /^Augmentin\b/);
+  assert.equal(r.corrected, "Augmentin");
+  assert.equal(r.typed, "augumentin");
+  assert.equal(r.primary.mrp, 201.5);
+});
+
+test("prices that cannot be confirmed are shown only as an unconfirmed range", async () => {
+  const listing = (url, title, text) => ({ url, title, raw_content: text });
+  const get = web([
+    listing("https://www.1mg.com/a", "Augmentin 625 Duo Tablet", "Augmentin 625 Duo Tablet. Free delivery on orders above ₹499. MRP ₹223.4"),
+    listing("https://pharmeasy.in/b", "Augmentin 625 Duo strip", "Augmentin 625 Duo. Save ₹40. ₹20.1/tablet. Price Rs. 201"),
+    listing("https://netmeds.com/c", "Moxikind CV 625", "Moxikind CV 625 MRP ₹150. Substitute for Augmentin 625 Duo"),
+  ]);
+  const r = await tavilyLookup("Augmentin 625 Duo", null, ask(), get);
+  assert.equal(r.unconfirmed, true);
+  assert.equal(r.primary, undefined);
+  assert.deepEqual(r.range, { low: 201, high: 223.4 });
+  assert.equal(r.sources.length, 2);
+  // The page reader failing does not lose the pages' own prices.
+  const down = await tavilyLookup("Augmentin 625 Duo", null, async () => { throw Error("429"); }, get);
+  assert.equal(down.unconfirmed, true);
+});
+
+test("every search logs how many pages came back", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  await search("augumentin", web([]));
+  assert.deepEqual(log.mock.calls[0].arguments, ["[Tavily]", { query: "augumentin", resultCount: 0, titles: [] }]);
+});

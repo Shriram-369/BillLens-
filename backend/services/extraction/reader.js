@@ -121,19 +121,18 @@ function recognize(png) {
   return job;
 }
 async function scan(b, _unused, pack = false) {
-  const png = await image(b);
   if (ai.available()) {
     try {
       return {
         text: await ai.ask(
           "Transcribe all visible lines exactly with line breaks. For tables use name | quantity | unit price | total. Do not guess illegible names or quantities.",
-          { image: png },
+          { image: b },
         ),
         method: "Gemini Vision",
       };
     } catch {}
   }
-  const { data } = await recognize(png);
+  const { data } = await recognize(await image(b));
   return {
     text: data.text,
     method: "OCR",
@@ -160,7 +159,9 @@ async function read(b, consent) {
       pages = [];
     if (doc.numPages > (+E.MAX_PDF_PAGES || 150))
       fail("Split this large PDF before uploading.");
-    for (let i = 1; i <= doc.numPages; i++) {
+    // A few pages at a time: rendering every scan at once would use too much memory.
+    let next = 1;
+    const one = async (i) => {
       try {
         const page = await doc.getPage(i);
         const lines = new Map();
@@ -180,7 +181,7 @@ async function read(b, consent) {
           )
           .join("\n");
         if ((text.length >= 28 && /\d/.test(text)) || text.length > 120)
-          pages.push({ text, method: "PDF" });
+          pages[i - 1] = { text, method: "PDF" };
         else {
           const dim = page.getViewport({ scale: 1 }),
             viewport = page.getViewport({
@@ -194,13 +195,18 @@ async function read(b, consent) {
             canvasContext: canvas.getContext("2d"),
             viewport,
           }).promise;
-          pages.push(await scan(canvas.toBuffer("image/png"), consent));
+          pages[i - 1] = await scan(canvas.toBuffer("image/png"), consent);
         }
         page.cleanup();
       } catch {
-        pages.push({ text: "", method: "Unreadable page" });
+        pages[i - 1] = { text: "", method: "Unreadable page" };
       }
-    }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(4, doc.numPages) }, async () => {
+        while (next <= doc.numPages) await one(next++);
+      }),
+    );
     return pages;
   } finally {
     await task.destroy();

@@ -2,13 +2,15 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Check, FileText } from "lucide-react";
 import { api, useLoad } from "./api";
+import Review from "./Review";
 
 const STAGES = ["Files uploaded", "Reading document text", "Checking arithmetic & duplicates", "Comparing reference prices"];
 // The server's own stage names, mapped to the step that is running.
-const RUNNING = { "Reading documents": 1, "Extracting charges": 1, "Checking amounts and prices": 2 };
+const RUNNING = { "Reading documents": 1 };
 
 export default function Processing({ url, id }) {
   const [s, set] = useState({}),
+    [extracted, setExtracted] = useState(),
     nav = useNavigate();
   const { data: audit } = useLoad(url);
   useEffect(() => {
@@ -22,6 +24,8 @@ export default function Processing({ url, id }) {
           // A short pause so the finished checklist can be seen.
           if (x.status === "Completed") t = setTimeout(() => nav("/audit/" + id + "/results", { replace: true }), 700);
           else if (x.status === "Processing") t = setTimeout(poll, 800);
+          else if (x.status === "Review")
+            t = setTimeout(() => api(url).then((data) => live && setExtracted(data)).catch((e) => live && set({ stage: e.message, status: "Failed" })), 500);
         })
         .catch((e) => live && set({ stage: e.message, status: "Failed" }));
     poll();
@@ -30,9 +34,18 @@ export default function Processing({ url, id }) {
       clearTimeout(t);
     };
   }, []);
-  const failed = s.status && !["Processing", "Completed"].includes(s.status);
+  if (extracted)
+    return (
+      <Review
+        a={extracted}
+        url={url}
+        onRun={() => nav("/audit/" + id + "/results", { replace: true })}
+        onReread={() => location.reload()}
+      />
+    );
+  const failed = s.status && !["Processing", "Review", "Completed"].includes(s.status);
   const done = s.status === "Completed";
-  const at = done ? STAGES.length : (RUNNING[s.stage] ?? 1);
+  const at = done ? STAGES.length : s.status === "Review" ? 2 : (RUNNING[s.stage] ?? 1);
   const files = audit?.documents || [];
   return (
     <article className="process stack">

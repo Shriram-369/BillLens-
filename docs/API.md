@@ -24,7 +24,8 @@ Default base URL is http://localhost:5000/api. Send credentials and the header `
 | POST /audits/demo | Start synthetic audit |
 | GET and DELETE /audits/:id | Owner-only read or permanent deletion |
 | POST /audits/:id/upload | Repeated files fields in multipart |
-| POST /audits/:id/process | Start processing, then poll GET /audits/:id/status |
+| POST /audits/:id/process | Start reading, then poll GET /audits/:id/status until `Review` |
+| POST /audits/:id/analyze | Run the audit. Send revision, header and items to apply corrections first, or an empty body |
 | GET /audits/:id/items, /findings, /evidence, /estimate-comparison | Suffixes on the audit URL |
 | PATCH /audits/:id/documents/:doc | type and primary, then reread originals |
 | GET /audits/:id/documents/:doc/file | Private original or processed image with ?processed=1 |

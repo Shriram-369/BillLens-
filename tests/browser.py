@@ -18,8 +18,11 @@ with sync_playwright() as p:
     page.get_by_text('Analyze new bill').click()
     page.locator('input[multiple]').set_input_files([str(f) for f in sorted(Path('examples').glob('0[1-4]*.pdf'))])
     page.get_by_text('Analyze My Bill', exact=True).click()
+    page.get_by_text('Check what we read').wait_for()
+    assert page.get_by_text('Audit Results Dashboard').count() == 0
+    page.get_by_role('button', name='Next: Run Audit').first.click()
     page.get_by_text('Audit Results Dashboard').wait_for()
-    page.get_by_role('button', name='All Items').click()
+    assert page.get_by_role('button', name='All Items').get_attribute('aria-pressed') == 'true'
     page.get_by_role('button', name='Show details for Paracetamol Tablets IP 650 mg').click()
     page.get_by_role('button', name='Full evidence').click()
     page.get_by_text('Common uses').wait_for()

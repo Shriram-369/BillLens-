@@ -62,11 +62,19 @@ await a(url + "/upload", files);
 await a(url + "/process", {});
 for (let i = 0; i < 60; i++) {
   const x = await a(url + "/status");
-  if (x.status === "Completed") break;
+  if (x.status === "Review") break;
   if (x.status === "Failed") throw Error(JSON.stringify(x));
   await new Promise((r) => setTimeout(r, 250));
 }
+// Reading stops for review: lines are there, nothing is audited until asked.
+const read = await a(url);
+assert.equal(read.status, "Review");
+assert.equal(read.items.length, 8);
+assert.equal(read.findings.length, 0);
+await a(url + "/report", undefined, "GET", 409);
+await a(url + "/analyze", {});
 const audit = await a(url);
+assert.equal(audit.status, "Completed");
 console.log(
   audit.status,
   audit.header,
