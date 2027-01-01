@@ -277,7 +277,8 @@ function reset(custom = []) {
 reset();
 async function refresh() {
   const [custom, r] = await Promise.all([
-    Product.find({ active: true }).lean(),
+    // Imported snapshots stay in MongoDB and are searched there by index.
+    Product.find({ active: true, trustLevel: { $nin: ["community_snapshot", "secondary_compiled"] } }).lean(),
     Rate.find().lean(),
   ]);
   reset(custom);

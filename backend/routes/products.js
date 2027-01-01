@@ -12,6 +12,11 @@ const get = (k) => cat.all.get(k) || fail("Product unavailable.", 404);
 const { parseLine, withQuantity, readWithVision } = require("../services/extraction/prescription");
 const { match, sameStrength } = require("../services/catalogue/match");
 const intelligence = require("../services/catalogue/medicalIntelligenceService");
+router.get("/products/snapshots", async (req, res) => {
+  // Without a database there are simply no imported records.
+  const ready = require("mongoose").connection.readyState === 1;
+  res.json(ready ? await require("../services/importers/localSearch")(text.max(120).parse(req.query.q)) : { results: [], generics: [] });
+});
 router.get("/products/alternatives", (req, res) =>
   res.json(intelligence.localGroup(text.max(120).parse(req.query.q))),
 );
@@ -376,6 +381,24 @@ const ref = z
     (r) => r.until >= r.date && (r.type !== "offer" || (r.product && r.count)),
   );
 async function upsert(req, res) {
+  if (req.file && req.body.sourceName) {
+    const raw = req.file.buffer.toString();
+    let rows;
+    try {
+      rows = raw.trim().startsWith("[") ? JSON.parse(raw) : parse(raw, { columns: true, bom: true, skip_empty_lines: true, relax_column_count: true });
+    } catch {
+      fail("Use valid JSON or CSV.");
+    }
+    const dryRun = req.body.preview === "true";
+    const summary = await require("../services/importers")
+      .importRows(rows, { source: req.body.sourceName, date: req.body.effectiveDate, dryRun })
+      .catch((e) => fail(e.message));
+    if (!dryRun) {
+      await Log.create({ user: req.user.id, action: "Dataset import " + req.body.sourceName, count: summary.valid });
+      await cat.refresh();
+    }
+    return res.json({ ...summary, count: summary.valid });
+  }
   let input = req.body.rows || [req.body];
   if (req.file) {
     const raw = req.file.buffer.toString();

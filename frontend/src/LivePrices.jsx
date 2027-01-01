@@ -16,6 +16,7 @@ const PHARMACIES = [
 // listed, or when the person asks for it.
 export default function LivePrices({ query, onBusy = () => {} }) {
   const [local, setLocal] = useState();
+  const [snapshots, setSnapshots] = useState();
   const [live, setLive] = useState();
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
@@ -39,7 +40,10 @@ export default function LivePrices({ query, onBusy = () => {} }) {
         const group = await api("/products/alternatives?q=" + encodeURIComponent(query));
         if (!on) return;
         setLocal(group);
-        if (group.needsLive) await lookup(() => on);
+        const imported = await api("/products/snapshots?q=" + encodeURIComponent(query)).catch(() => null);
+        if (!on) return;
+        setSnapshots(imported);
+        if (group.needsLive && !imported?.results.length) await lookup(() => on);
         else setBusy("");
       } catch {
         if (on) {
@@ -56,6 +60,18 @@ export default function LivePrices({ query, onBusy = () => {} }) {
   // Catalogue records and web results are shown in separate cards, never mixed.
   return (
     <section className="stack">
+      {snapshots?.results.length > 0 && (
+        <article>
+          <h3>Imported price lists</h3>
+          {[...snapshots.results, ...snapshots.generics.map((g) => ({ ...g, generic: true }))].map((r) => (
+            <p key={r.key + (r.generic ? "g" : "")}>
+              <b>{r.name}</b> · {money(r.mrp)} {r.pack && "for " + r.pack}
+              <br />
+              <small>{r.generic && "Jan Aushadhi generic equivalent · "}{r.trustLevel === "verified_official" ? (r.ceiling ? "Official ceiling price" : "Official list") : r.trustLevel === "secondary_compiled" ? "Compiled list, not cross-checked" : "Catalogue snapshot (dated)"} · {r.source} · {r.date}</small>
+            </p>
+          ))}
+        </article>
+      )}
       {busy === "web" && (
         <p role="status" className="status-pill">
           <span className="spinner" aria-hidden="true" />

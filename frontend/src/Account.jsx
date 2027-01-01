@@ -3,6 +3,8 @@ import { useState } from "react";
 import { api, useApp, useLoad, money, form, fileData, download } from "./api";
 import { Bars } from "./Charts";
 import { ProductCard } from "./ProductInfo";
+const SOURCES = { PMBI_JAN_AUSHADHI: "verified_official", NPPA_COMPENDIUM: "verified_official", NPPA_THERAPEUTIC: "verified_official", JUNIORALIVE_GITHUB: "community_snapshot", KAGGLE_AZ: "community_snapshot", KAGGLE_1MG: "community_snapshot", KAGGLE_ALL_INDIA: "community_snapshot", JANAUSHADHILIST_COMPILED: "secondary_compiled" };
+
 function Settings() {
   const { user: u, setUser, health, notify } = useApp();
   const prefs = u.preferences;
@@ -139,6 +141,7 @@ function Settings() {
   );
 }
 function Admin() {
+  const [dataset, setDataset] = useState({ sourceName: "", effectiveDate: "" });
   const { data: d, error, reload } = useLoad("/admin/dashboard"),
     { notify } = useApp();
   const [file, set] = useState(),
@@ -148,6 +151,7 @@ function Admin() {
     try {
       const fd = fileData(file);
       fd.append("preview", check);
+      if (dataset.sourceName) for (const [k, v] of Object.entries(dataset)) fd.append(k, v);
       const r = await api("/admin/datasets/import", fd);
       if (check) show(r);
       else {
@@ -175,6 +179,19 @@ function Admin() {
       </article>
       <article className="stack">
         <h2>Import products and references</h2>
+        <label>
+          Dataset source
+          <select value={dataset.sourceName} onChange={(e) => { setDataset({ ...dataset, sourceName: e.target.value }); show(null); }}>
+            <option value="">BillLens template</option>
+            {Object.keys(SOURCES).map((s) => <option key={s}>{s}</option>)}
+          </select>
+        </label>
+        {dataset.sourceName && (
+          <>
+            <p>Trust level: <b>{SOURCES[dataset.sourceName]}</b> (set by the source)</p>
+            <label>Effective date<input type="date" value={dataset.effectiveDate} onChange={(e) => { setDataset({ ...dataset, effectiveDate: e.target.value }); show(null); }} /></label>
+          </>
+        )}
         <input
           type="file"
           accept=".csv,.json"

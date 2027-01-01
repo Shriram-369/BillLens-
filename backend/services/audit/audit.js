@@ -19,6 +19,7 @@ const group = (items) => {
 };
 const valid = (r, d) =>
   /^\d{4}-\d\d-\d\d$/.test(d) && r.date <= d && r.until >= d;
+const { compositionKey } = require("../catalogue/medicalIntelligenceService");
 function reference(i, h, demo) {
   const p = cat.resolve(i.name);
   if (h.date && !require("../../utils/lib").z.iso.date().safeParse(h.date).success)
@@ -37,11 +38,16 @@ function reference(i, h, demo) {
     .filter(
       (r) =>
         r.type === "reference" &&
-        key(i.name) === key(r.name) &&
-        r.unit === i.unit &&
+        // Community, compiled and demo records never create an audit difference.
+        (!r.trustLevel || r.trustLevel === "verified_official") &&
+        (key(i.name) === key(r.name) || (r.matchKey && r.matchKey === compositionKey({ name: i.name }))) &&
+        (r.unit === i.unit || (r.trustLevel && r.unit === norm(i.unit || "").replace(/s$/, ""))) &&
         valid(r, h.date) &&
-        r.scope === h.scope,
+        (r.scope === h.scope || (r.trustLevel && !r.scope)) &&
+        (!r.isCeilingPrice || h.exTax),
     );
+  const ceilings = matches.filter((r) => r.isCeilingPrice);
+  if (ceilings.length === 1) matches.splice(0, matches.length, ceilings[0]);
   if (matches.length === 1)
     return {
       price: matches[0].price,
