@@ -38,5 +38,10 @@
  "Generate Clarification Letter": "स्पष्टीकरण पत्र बनाएँ",
  "Clarification letter": "स्पष्टीकरण पत्र",
  "Correct bill details": "बिल विवरण सुधारें",
- "Close": "बंद करें"
+ "Close": "बंद करें",
+ "Uploaded documents may be processed by AI services to extract text and assist with analysis. Please remove unnecessary personal details if desired.": "अपलोड किए गए दस्तावेज़ों से टेक्स्ट निकालने और विश्लेषण में मदद के लिए AI सेवाएँ उन्हें प्रोसेस कर सकती हैं। चाहें तो अनावश्यक निजी जानकारी हटा दें।",
+ "I agree to AI processing of the documents I upload.": "मैं अपने अपलोड किए दस्तावेज़ों की AI प्रोसेसिंग के लिए सहमत हूँ।",
+ "Verified Official": "आधिकारिक सत्यापित",
+ "Catalogue snapshot": "कैटलॉग स्नैपशॉट",
+ "Additional sources": "अतिरिक्त स्रोत"
 }

@@ -1,6 +1,7 @@
 import { Translated, useLang } from "./i18n";
 import Review from "./Review";
 import DropZone, { FileRow } from "./Upload";
+import AiConsent, { consentHeader, useConsent } from "./AiConsent";
 import Processing from "./Processing";
 import PdfPreview from "./PdfPreview";
 import { useState, useEffect, useRef } from "react";
@@ -37,7 +38,8 @@ function Upload() {
     nav = useNavigate();
   const [files, set] = useState([]),
     [progress, setProgress] = useState(null);
-  const { data } = useLoad("/family");
+  const { data } = useLoad("/family"),
+    consent = useConsent();
   useEffect(() => {
     if (new URLSearchParams(location.search).has("demo")) demo();
   }, []);
@@ -52,6 +54,7 @@ function Upload() {
       const d = new FormData();
       files.forEach((f) => d.append("files", f));
       await api(url + "/upload", d, "post", {
+        ...consentHeader(consent.agreed),
         // 100% is shown only once the server has accepted the files.
         onUploadProgress: (p) => setProgress(Math.min(99, Math.round((p.loaded * 100) / (p.total || p.loaded || 1)))),
       });
@@ -106,6 +109,7 @@ function Upload() {
             hint="PDF, JPG, PNG or WebP · up to 10 files, 10 MB each by default"
             onFiles={add}
           />
+          <AiConsent agreed={consent.agreed} onChange={consent.set} />
           {files.map((f, j) => (
             <div key={j}>
               <FileRow file={f} onRemove={busy ? null : () => set(files.filter((_, i) => i !== j))} />
@@ -127,7 +131,7 @@ function Upload() {
               ))}
             </select>
           </label>
-          <button className="btn upload-btn" disabled={!files.length || busy}>
+          <button className="btn upload-btn" disabled={!files.length || busy || consent.blocked}>
             {busy && <i aria-hidden="true" style={{ width: progress + "%" }} />}
             <span>{busy ? (progress < 100 ? `Uploading ${progress}%` : "Uploaded 100%") : "Analyze My Bill"}</span>
           </button>
@@ -392,8 +396,8 @@ export default function Audit() {
           )}
           {health.research && (
             <small>
-              Opening a product can send its label to Google for additional
-              sources. Manage this in Settings.
+              Opening a product can send its label to a search service for
+              additional sources. Manage this in Settings.
             </small>
           )}
           <Findings a={a} />

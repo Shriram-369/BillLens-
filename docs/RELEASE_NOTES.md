@@ -1,3 +1,10 @@
+# Imported datasets in the estimator, AI notice, Tavily sources
+
+- The Prescription Cost Estimator also searches imported MedicalProduct and ReferencePrice records, official first. Choices are labelled Verified Official or Catalogue snapshot. A written brand is not swapped for a generic.
+- A notice about AI processing sits under the upload boxes. REQUIRE_AI_CONSENT=true adds a required tick box, checked by the server too.
+- With Tavily selected, "Additional sources" lists its search results (title, site, snippet, link). Gemini grounding is the fallback.
+- Fixed: translation requests sent names to Gemini. Account, family, patient and hospital names, bill numbers, emails and mobile numbers are now replaced first.
+
 # Review step, cleaner results and live price fallback
 
 - Step 2 now stops after reading and shows the bill for correction. The audit runs only on "Next: Run Audit".

@@ -44,6 +44,16 @@ export function Research({ name }) {
               </button>
             </small>
           )}
+          {state.sources?.map((s) => (
+            <div key={s.url}>
+              <a className="link" href={s.url} target="_blank" rel="noopener noreferrer">
+                {s.title}
+                <ExternalLink />
+              </a>
+              <small className="block">{s.domain}</small>
+              <p data-no-translate>{s.snippet}</p>
+            </div>
+          ))}
           {state.facts.map((x, i) => (
             <div key={i}>
               <b>{x.field}</b>

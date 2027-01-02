@@ -912,3 +912,7 @@ dialog.modal[open] { display: flex; flex-direction: column; }
 .viewer-page { position: relative; }
 .viewer-page img { display: block; width: 100%; }
 .viewer-mark { position: absolute; background: rgb(250 204 21 / 0.35); border: 2px solid #d97706; border-radius: 3px; }
+
+/* Notice under an upload box */
+.ai-note { display: grid; gap: .4rem; }
+.ai-note input { width: auto; margin-top: .25rem; }

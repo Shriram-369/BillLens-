@@ -38,5 +38,10 @@
  "Generate Clarification Letter": "Generate Clarification Letter",
  "Clarification letter": "Clarification letter",
  "Correct bill details": "Correct bill details",
- "Close": "Close"
+ "Close": "Close",
+ "Uploaded documents may be processed by AI services to extract text and assist with analysis. Please remove unnecessary personal details if desired.": "Uploaded documents may be processed by AI services to extract text and assist with analysis. Please remove unnecessary personal details if desired.",
+ "I agree to AI processing of the documents I upload.": "I agree to AI processing of the documents I upload.",
+ "Verified Official": "Verified Official",
+ "Catalogue snapshot": "Catalogue snapshot",
+ "Additional sources": "Additional sources"
 }

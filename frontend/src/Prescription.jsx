@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { RefreshCw, Trash2 } from "lucide-react";
 import DropZone, { Thumb } from "./Upload";
 import { api, fileData, money } from "./api";
+import AiConsent, { consentHeader, useConsent } from "./AiConsent";
 
 const WHEN = ["morning", "afternoon", "night", "bedtime"];
 const CODES = { OD: 1, BD: 2, BID: 2, TDS: 3, TID: 3, QID: 4, HS: 1 };
@@ -68,6 +69,7 @@ export default function Prescription() {
     [prices, setPrices] = useState({}),
     [working, setWorking] = useState(null),
     [error, setError] = useState("");
+  const consent = useConsent();
   const latest = useRef(0),
     next = useRef(Math.max(-1, ...(saved?.rows || []).map((r) => r.id)) + 1);
   useEffect(() => {
@@ -104,7 +106,7 @@ export default function Prescription() {
     setError("");
     setBusy(true);
     try {
-      const result = await api("/prescriptions/scan", fileData(f));
+      const result = await api("/prescriptions/scan", fileData(f), "post", consentHeader(consent.agreed));
       setData(result);
       commit(result.lines.map((l) => ({ ...l, id: next.current++, draft: l.corrected || l.name, product: l.choices.find((c) => c.key === l.key)?.name })));
     } catch (e) {
@@ -140,7 +142,8 @@ export default function Prescription() {
   if (!data)
     return (
       <div className="stack">
-        <DropZone onFiles={scan} accept="image/jpeg,image/png,image/webp,application/pdf" label="Drop your prescription here, or browse" hint="JPG, PNG, WebP, PDF" />
+        <DropZone onFiles={scan} accept="image/jpeg,image/png,image/webp,application/pdf" label="Drop your prescription here, or browse" hint="JPG, PNG, WebP, PDF" disabled={consent.blocked} />
+        <AiConsent agreed={consent.agreed} onChange={consent.set} />
         {error && <p role="alert">{error}</p>}
       </div>
     );
@@ -149,6 +152,7 @@ export default function Prescription() {
   const value = (r) => {
     const c = prices[r.id];
     if (!c) return null;
+    if (c.cost != null && c.trust) return { amount: c.cost, note: (c.ceiling ? "Official ceiling price, before tax" : c.jan ? "Jan Aushadhi" : c.trust === "Verified Official" ? "Official price" : "Snapshot price") + (c.date ? " · " + c.date : ""), old: c.old };
     if (c.cost != null) return { amount: c.cost, note: c.jan ? "Jan Aushadhi" : "Listed price" };
     if (c.generic != null) return { amount: c.generic, note: "Jan Aushadhi equivalent" };
     if (c.branded != null) return { amount: c.branded, note: c.brandedOld ? "Old listed price" : "Listed price", old: c.brandedOld };
@@ -240,9 +244,14 @@ export default function Prescription() {
                         >
                           <option value="">{r.choices.length ? "Choose a match" : "No catalogue match"}</option>
                           {r.choices.map((c) => (
-                            <option key={c.key} value={c.key}>{c.name}</option>
+                            <option key={c.key} value={c.key}>{c.name}{c.trust ? " · " + c.trust : ""}</option>
                           ))}
                         </select>
+                        {r.choices.find((c) => c.key === r.key)?.trust && (
+                          <span className={"badge normal-case " + (r.choices.find((c) => c.key === r.key).trust === "Verified Official" ? "low" : "")}>
+                            {r.choices.find((c) => c.key === r.key).trust}
+                          </span>
+                        )}
                         {!r.key && r.suggestion && <small>Looks like {r.suggestion}? Choose it only if that is what was written.</small>}
                         {!r.key && !r.choices.length && (
                           <Link className="link" target="_blank" rel="noopener noreferrer" to={"/check-price/results?q=" + encodeURIComponent(r.draft)}>Search prices</Link>
@@ -253,6 +262,7 @@ export default function Prescription() {
                           <>
                             <b>{money(v.amount)}</b>
                             <small>{v.note}</small>
+                            {prices[r.id]?.trust && prices[r.id].generic != null && <small>Jan Aushadhi equivalent: {money(prices[r.id].generic)}</small>}
                           </>
                         ) : v ? (
                           <small>{money(v.amount)} a pack · add quantity</small>

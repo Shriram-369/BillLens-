@@ -1,3 +1,4 @@
+const consentGiven = require("../utils/consent");
 const express = require("express"),
   fs = require("fs"),
   path = require("path");
@@ -224,6 +225,8 @@ router.post("/", async (req, res) => res.status(201).json(await create(req)));
 router.post("/demo", async (req, res) =>
   res.status(201).json(await create(req, samples(), true)),
 );
+// Optional gate: with REQUIRE_AI_CONSENT=true the upload box must be ticked.
+router.use("/:id/upload", (req, res, next) => (consentGiven(req) ? next() : fail("Tick the AI processing box before uploading.")));
 router.param("id", async (req, res, next, id) => {
   const a = await Audit.findOne({
     owner: req.user.id,
@@ -380,7 +383,14 @@ router.post("/translate", require("express-rate-limit").rateLimit({ windowMs: 36
   if (!["mr", "hi"].includes(lang) || !Array.isArray(texts) || !texts.length || texts.length > 20 || texts.some((t) => typeof t !== "string") || texts.join("").length > 8000)
     return res.status(400).json({ error: "Nothing to translate." });
   try {
-    res.json({ translations: await require("../services/gemini/translate")(texts, lang) });
+    // Every name this account has on file is removed before the text is sent.
+    const [audits, family] = await Promise.all([
+      Audit.find({ owner: req.user.id }).select("header").lean(),
+      Family.find({ owner: req.user.id }).select("name").lean(),
+    ]);
+    const names = [req.user.name, req.user.email, ...family.map((f) => f.name),
+      ...audits.flatMap((a) => [a.header?.patient, a.header?.hospital, a.header?.number])];
+    res.json({ translations: await require("../services/gemini/translate")(texts, lang, undefined, names) });
   } catch (e) {
     console.error("[translate]", e.status || "", e.message);
     res.status(503).json({ error: "Translation is unavailable." });

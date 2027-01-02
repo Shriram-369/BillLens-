@@ -16,13 +16,15 @@ const provider = () => {
   if ((E.TAVILY_API_KEY || "").trim()) return "tavily";
   return chosen || "gemini";
 };
-const web = () =>
-  provider() === "gemini" &&
+// Google Search grounding can run, whatever the price search provider is.
+const grounding = () =>
+  provider() !== "none" &&
   !!(
     E.GEMINI_API_KEY &&
     (E.GEMINI_SEARCH_MODEL || E.GEMINI_MODEL) &&
     E.GEMINI_WEB_SEARCH !== "false"
   );
+const web = () => provider() === "gemini" && grounding();
 const stats = { calls: 0, failures: 0 };
 // Pages are read in parallel, but only a few requests run at once to stay within rate limits.
 let running = 0;
@@ -58,7 +60,7 @@ async function ask(prompt, { image, search, json, extract } = {}) {
     (search ? E.GEMINI_SEARCH_MODEL : image ? E.GEMINI_VISION_MODEL : extract ? E.GEMINI_EXTRACT_MODEL : "") ||
     E.GEMINI_MODEL;
   // Reading public web pages is not document processing, so it needs only a key.
-  const ready = search ? web() : extract ? !!E.GEMINI_API_KEY : available();
+  const ready = search ? grounding() : extract ? !!E.GEMINI_API_KEY : available();
   if (!model || !ready) throw Error("Unavailable");
   if (extract) json = true;
   client ??= new GoogleGenAI({ apiKey: E.GEMINI_API_KEY });
@@ -101,7 +103,7 @@ const clean = (s) =>
     s,
   );
 async function research(name) {
-  if (!web() || !clean(name))
+  if (!grounding() || !clean(name))
     return {
       facts: [],
       message: "Online research unavailable for this search.",
@@ -193,4 +195,4 @@ async function research(name) {
     }
   })();
 }
-module.exports = { stats, available, web, provider, ask, research, clean };
+module.exports = { stats, available, web, grounding, provider, ask, research, clean };

@@ -17,6 +17,14 @@ const fail = (e, status) => Object.assign(e, { service: "tavily", ...(status ? {
 const CAUSE = { 401: "key rejected", 429: "rate limit", 432: "plan limit", 433: "pay-as-you-go limit", 434: "capacity" };
 
 async function search(query, get = fetch) {
+  const results = await request(
+    { query: query + " medicine price MRP composition India", include_raw_content: "text", include_domains: DOMAINS },
+    get,
+  );
+  console.log("[Tavily]", { query, resultCount: results.length, titles: results.map((r) => r.title) });
+  return usable(query, results);
+}
+async function request(options, get) {
   const key = String(process.env.TAVILY_API_KEY || "").trim();
   let res;
   try {
@@ -24,13 +32,7 @@ async function search(query, get = fetch) {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
       // No max_age_hours: it moves free keys to the flex tier, which returns 434.
-      body: JSON.stringify({
-        query: query + " medicine price MRP composition India",
-        search_depth: "basic",
-        max_results: 5,
-        include_raw_content: "text",
-        include_domains: DOMAINS,
-      }),
+      body: JSON.stringify({ search_depth: "basic", max_results: 5, ...options }),
       signal: AbortSignal.timeout(20000),
     });
   } catch (e) {
@@ -42,8 +44,9 @@ async function search(query, get = fetch) {
     console.error(`Tavily HTTP ${res.status} (${CAUSE[res.status] || "error"}): ${key ? body.replaceAll(key, "[key]") : body}`);
     throw fail(Error("Tavily search failed (" + res.status + ")"), res.status);
   }
-  const results = (await res.json()).results || [];
-  console.log("[Tavily]", { query, resultCount: results.length, titles: results.map((r) => r.title) });
+  return (await res.json()).results || [];
+}
+function usable(query, results) {
   // Long pages start with menus, so the part sent on begins near the product name.
   const word = query.toLowerCase().split(/[^a-z0-9]+/).find((w) => w.length > 2) || "";
   return results
@@ -54,6 +57,25 @@ async function search(query, get = fetch) {
       const at = word ? raw.toLowerCase().indexOf(word) : -1;
       const body = [r.content, raw.slice(Math.max(0, at - 300))].filter(Boolean).join("\n");
       return { title: r.title || "Source", url: r.url, text: (r.title + "\n" + body).slice(0, 8000), raw };
+    });
+}
+
+// Pages for the "Additional sources" card. Shown as returned, never stored.
+const REFERENCE = [...DOMAINS, "nhs.uk", "medlineplus.gov", "who.int", "cdsco.gov.in"];
+async function sources(name, get = fetch) {
+  const results = await request({ query: name + " uses precautions price India", include_domains: REFERENCE }, get);
+  console.log("[Tavily]", { query: name, resultCount: results.length, titles: results.map((r) => r.title) });
+  return results
+    .filter((r) => /^https:\/\//.test(r.url || ""))
+    .slice(0, 5)
+    .map((r) => {
+      const snippet = String(r.content || "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[#*_>|`]+/g, " ").replace(/\s+/g, " ").trim();
+      return {
+        title: r.title || "Source",
+        url: r.url,
+        domain: new URL(r.url).hostname.replace(/^www\./, ""),
+        snippet: snippet.length > 220 ? snippet.slice(0, 217).trimEnd() + "…" : snippet,
+      };
     });
 }
 
@@ -161,4 +183,4 @@ async function read(query, ask, get) {
   return { items, pages, seen };
 }
 
-module.exports = { read, search, verify, mentions, DOMAINS };
+module.exports = { read, search, sources, verify, mentions, DOMAINS };

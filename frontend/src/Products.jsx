@@ -1,5 +1,6 @@
 import LivePrices from "./LivePrices";
 import DropZone, { FileRow } from "./Upload";
+import AiConsent, { consentHeader, useConsent } from "./AiConsent";
 import Prescription from "./Prescription";
 import { useEffect, useState } from "react";
 import {
@@ -17,7 +18,8 @@ function Scan() {
   const [file, setFile] = useState(null),
     [busy, setBusy] = useState(false),
     [data, set] = useState(),
-    [error, err] = useState("");
+    [error, err] = useState(""),
+    consent = useConsent();
   const choose = ([f]) => {
     set(undefined);
     err("");
@@ -29,7 +31,7 @@ function Scan() {
     err("");
     set(undefined);
     try {
-      set(await api("/products/scan", fileData(file)));
+      set(await api("/products/scan", fileData(file), "post", consentHeader(consent.agreed)));
     } catch (e) {
       err(e.message);
     } finally {
@@ -53,12 +55,13 @@ function Scan() {
                 }
           }
         >
-          <button type="button" className="btn" disabled={busy} onClick={send}>
+          <button type="button" className="btn" disabled={busy || consent.blocked} onClick={send}>
             {busy && <span className="spinner" aria-hidden="true" />}
             {busy ? "Reading…" : "Search"}
           </button>
         </FileRow>
       )}
+      <AiConsent agreed={consent.agreed} onChange={consent.set} />
       {error && <p role="alert">{error}</p>}
       {data && (
         <>

@@ -1,3 +1,5 @@
+const consentGiven = require("../utils/consent");
+const datasets = require("../services/importers/estimator");
 const router = require("express").Router(),
   cat = require("../services/catalogue/catalogue"),
   ai = require("../services/gemini/ai"),
@@ -48,11 +50,24 @@ router.post(
   async (req, res) => {
     res.set("Cache-Control", "no-store");
     res.json({
-      ...(await ai.research(text.max(200).parse(req.body.name))),
+      ...(await research(text.max(200).parse(req.body.name))),
       ...intelligence.EPHEMERAL,
     });
   },
 );
+// With Tavily selected the card lists its search results. Gemini grounding is the fallback.
+async function research(name) {
+  if (ai.provider() === "tavily" && ai.clean(name)) {
+    try {
+      const sources = await require("../services/catalogue/tavilyLookup").sources(name);
+      if (sources.length) return { facts: [], sources };
+    } catch {
+      // Already logged by the Tavily helper.
+    }
+    if (!ai.grounding()) return { facts: [], sources: [], message: "No additional sources were found." };
+  }
+  return ai.research(name);
+}
 router.post(["/products/compare", "/prices/compare"], (req, res) => {
   const picks = z.array(text).min(1).max(3).parse(req.body.keys).map(get);
   const same = picks.every((p) => p.form && p.form === picks[0].form);
@@ -149,6 +164,7 @@ router.post(
   throttle,
   reader.upload.single("file"),
   async (req, res) => {
+    if (!consentGiven(req)) fail("Tick the AI processing box before uploading.");
     const b = req.file?.buffer,
       type = reader.mime(b);
     const code = type.startsWith("image") ? await barcode(b) : null;
@@ -179,7 +195,9 @@ router.post(
       )
         continue;
       if (rx) {
-        const found = match(row);
+        // The bundled catalogue still answers if the datasets cannot be searched.
+        const base = match(row);
+        const found = await datasets.enrich(row, base).catch((e) => (console.error("[datasets]", e.message), base));
         for (const p of found.choices) choices.set(p.key, p);
         lines.push({ ...row, ...found });
         continue;
@@ -211,7 +229,7 @@ router.post(
   },
 );
 // Re-reads one corrected name from the estimator table.
-router.post("/prescriptions/match", (req, res) => {
+router.post("/prescriptions/match", async (req, res) => {
   const row = z
     .object({
       name: z.string().trim().min(2).max(160),
@@ -221,16 +239,19 @@ router.post("/prescriptions/match", (req, res) => {
       type: z.enum(["Medicine", "Supply"]).optional(),
     })
     .parse(req.body);
-  res.json(match(row));
+  const base = match(row);
+  res.json(await datasets.enrich(row, base).catch((e) => (console.error("[datasets]", e.message), base)));
 });
-router.post("/prescriptions/estimate", (req, res) => {
-  const lines = z
+router.post("/prescriptions/estimate", async (req, res) => {
+  const wanted = z
     .array(
       z.object({ key: text, quantity: z.number().int().positive().max(10000) }),
     )
     .max(60)
-    .parse(req.body.lines)
-    .map((x) => {
+    .parse(req.body.lines);
+  const lines = await Promise.all(wanted.map(async (x) => {
+      // Dataset records can be removed by a re-import; such a line is just unpriced.
+      if (x.key.startsWith("db:")) return { ...x, ...(await datasets.estimate(x.key, x.quantity)) };
       const p = get(x.key);
       const profile = cat.profile(p);
       const isJan = (y) => y.key.startsWith("ja-");
@@ -255,7 +276,7 @@ router.post("/prescriptions/estimate", (req, res) => {
           .profile(p)
           .offers.map((o) => ({ ...o, ...cat.quote(o, x.quantity) })),
       };
-    });
+    }));
   res.json({
     lines,
     total: round(lines.reduce((n, i) => n + (i.cost || 0), 0)),
