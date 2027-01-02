@@ -87,6 +87,78 @@ router.post("/products/live", throttle, async (req, res) => {
     res.json({ ...intelligence.EPHEMERAL, message: intelligence.failure(e) });
   }
 });
+router.all("/prices/live-details", throttle, async (req, res) => {
+  const src = req.method === "GET" ? req.query : req.body || {};
+  const name = text.max(160).parse(src.name);
+  const packSize = z.string().max(80).optional().default("").parse(src.packSize);
+  const dosageForm = z.string().max(60).optional().default("").parse(src.dosageForm);
+  const imageUrl = z.string().max(500).optional().default("").parse(src.imageUrl);
+  if (!ai.clean(name)) fail("Enter a product name only.");
+  res.set("Cache-Control", "no-store");
+
+  // Check local catalogue + MongoDB for an exact Jan Aushadhi / generic equivalent.
+  const local = intelligence.localGroup(name);
+  let janMatch = [local.primary, ...(local.alternatives || [])].find((x) => x && x.jan && x.mrp);
+  if (!janMatch && require("mongoose").connection.readyState === 1) {
+    try {
+      const localSearch = require("../services/importers/localSearch");
+      const snap = await localSearch(name);
+      const g = (snap.generics || [])[0] || (snap.results || []).find((r) => r.source === "PMBI_JAN_AUSHADHI");
+      if (g) janMatch = { name: g.name, composition: g.composition, pack: g.pack, mrp: g.mrp, source: g.source, jan: true };
+    } catch {}
+  }
+
+  const jan = janMatch
+    ? {
+        name: janMatch.name,
+        composition: janMatch.composition || "",
+        pack: janMatch.pack || "",
+        pricePaise: janMatch.mrp ? Math.round(janMatch.mrp * 100) : null,
+        displayPrice: janMatch.mrp ? "₹" + Number(janMatch.mrp).toLocaleString("en-IN", { maximumFractionDigits: 2 }) : null,
+        source: janMatch.source || "PMBI_JAN_AUSHADHI",
+        trustLevel: "verified_official",
+      }
+    : null;
+
+  if (!process.env.TAVILY_API_KEY) {
+    return res.json({
+      ...intelligence.EPHEMERAL,
+      cleanTitle: name,
+      packSize,
+      dosageForm,
+      imageUrl: imageUrl || null,
+      janMatch: jan,
+      offers: [],
+      info: { composition: jan?.composition || null, uses: null, howToUse: null, precautions: null },
+      checkedAt: new Date().toISOString(),
+    });
+  }
+
+  try {
+    const tavily = require("../services/catalogue/tavilyLookup");
+    const ask = ai.available() ? (p, o) => ai.ask(p, o) : null;
+    const details = await tavily.liveDetails({ name, packSize, dosageForm, imageUrl }, ask);
+    res.json({
+      ...intelligence.EPHEMERAL,
+      ...details,
+      janMatch: jan,
+    });
+  } catch (e) {
+    console.error("Live details lookup failed:", e.message);
+    res.json({
+      ...intelligence.EPHEMERAL,
+      cleanTitle: name,
+      packSize,
+      dosageForm,
+      imageUrl: imageUrl || null,
+      janMatch: jan,
+      offers: [],
+      info: { composition: jan?.composition || null, uses: null, howToUse: null, precautions: null },
+      message: intelligence.failure(e),
+      checkedAt: new Date().toISOString(),
+    });
+  }
+});
 // A Check Price search with no local match. The server confirms there is none,
 // then counts the user's own words. The request body carries nothing else.
 router.post(

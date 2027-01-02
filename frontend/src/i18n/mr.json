@@ -5,7 +5,6 @@
  "Clarification letter": "स्पष्टीकरण पत्र",
  "Choose a PDF, PNG, JPG or WebP.": "PDF, PNG, JPG किंवा WebP निवडा.",
  "Analyze Your Bill": "तुमचे बिल तपासा",
- "Try a sample bill": "नमुना बिल वापरून पहा",
  "Documents from one hospital visit": "एकाच रुग्णालय भेटीची कागदपत्रे",
  "Include the final bill. Add receipts, an estimate, a discharge summary or reports together.": "अंतिम बिल जोडा. पावत्या, अंदाजपत्रक, डिस्चार्ज सारांश किंवा रिपोर्ट एकत्र जोडा.",
  "Drop files here or browse": "फाइल्स इथे टाका किंवा निवडा",
@@ -697,5 +696,18 @@
  "No clear price": "स्पष्ट किंमत नाही",
  "Found {0} live listings · {1} (pack sizes vary)": "{0} थेट नोंदी सापडल्या · {1} (पॅकचे आकार वेगळे आहेत)",
  "Found {0} live listings · {1} – {2} (pack sizes vary)": "{0} थेट नोंदी सापडल्या · {1} – {2} (पॅकचे आकार वेगळे आहेत)",
- "Prices fetched from pharmacy listings — confirm pack size & MRP on seller page": "किंमती औषध दुकानांच्या पानांवरून घेतल्या आहेत — पॅकचा आकार आणि MRP विक्रेत्याच्या पानावर तपासा"
+ "Prices fetched from pharmacy listings — confirm pack size & MRP on seller page": "किंमती औषध दुकानांच्या पानांवरून घेतल्या आहेत — पॅकचा आकार आणि MRP विक्रेत्याच्या पानावर तपासा",
+ "View details": "तपशील पहा",
+ "Compare prices & buy": "किंमतींची तुलना करा आणि खरेदी करा",
+ "Key ingredients": "मुख्य घटक",
+ "Uses": "उपयोग",
+ "Precautions": "खबरदारी",
+ "Cheapest listing": "सर्वात स्वस्त नोंद",
+ "How to use": "वापरण्याची पद्धत",
+ "Confirm pack size, composition, and MRP on the pharmacy page or with a pharmacist.": "औषध दुकानाच्या पानावर किंवा फार्मासिस्टकडे पॅकचा आकार, घटक आणि MRP तपासा.",
+ "Reading document pages...": "कागदपत्रांची पाने वाचत आहे...",
+ "Checking line items...": "ओळी तपासत आहे...",
+ "Preparing summary...": "सारांश तयार करत आहे...",
+ "Drafting…": "मसुदा तयार करत आहे…",
+ "Saving…": "जतन करत आहे…"
 }

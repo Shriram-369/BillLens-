@@ -36,21 +36,32 @@ const quantityOf = (l) => {
   return unit && perDay && l.days ? Math.ceil(perDay * l.days) : null;
 };
 const STRENGTH = /\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu|%)(?![a-z])/gi;
-const READING = ["Uploading your prescription", "Reading the text", "Matching items to the catalogue"];
+const READING = ["Reading document pages...", "Checking line items...", "Preparing summary..."];
 
-function Reading({ file }) {
+function Reading({ file, progress }) {
   const [step, set] = useState(0);
+  const uploading = progress != null && progress < 100;
   useEffect(() => {
+    if (uploading) return;
+    set(0);
     const t = setInterval(() => set((n) => Math.min(n + 1, READING.length - 1)), 1500);
     return () => clearInterval(t);
-  }, []);
+  }, [uploading]);
   return (
     <article className="reading">
       <Thumb file={file} />
       <div className="grow min-w-0">
         <b className="block break-all">{file.name}</b>
-        <p role="status">{READING[step]}…</p>
-        <div className="bar bar-busy" aria-hidden="true"><i /></div>
+        <p role="status">
+          {uploading ? `Uploading ${progress}%` : READING[step]}
+        </p>
+        {uploading ? (
+          <div className="bar" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={progress}>
+            <i style={{ width: progress + "%" }} />
+          </div>
+        ) : (
+          <div className="bar bar-busy" aria-hidden="true"><i /></div>
+        )}
       </div>
     </article>
   );
@@ -70,6 +81,7 @@ export default function Prescription() {
   const [saved] = useState(restore);
   const [file, setFile] = useState(saved ? { name: saved.name } : null),
     [busy, setBusy] = useState(false),
+    [progress, setProgress] = useState(null),
     [data, setData] = useState(saved?.data),
     [rows, setRows] = useState(saved?.rows || []),
     [prices, setPrices] = useState({}),
@@ -111,8 +123,16 @@ export default function Prescription() {
     setData(undefined);
     setError("");
     setBusy(true);
+    setProgress(0);
     try {
-      const result = await api("/prescriptions/scan", fileData(f), "post", consentHeader(consent.agreed));
+      const result = await api("/prescriptions/scan", fileData(f), "post", {
+        ...consentHeader(consent.agreed),
+        onUploadProgress: (p) => {
+          const pct = Math.round((p.loaded * 100) / (p.total || p.loaded || 1));
+          setProgress(p.total && p.loaded >= p.total ? 100 : Math.min(99, pct));
+        },
+      });
+      setProgress(100);
       setData(result);
       commit(result.lines.map((l) => ({ ...l, id: next.current++, draft: l.corrected || l.name, product: l.choices.find((c) => c.key === l.key)?.name })));
     } catch (e) {
@@ -120,6 +140,7 @@ export default function Prescription() {
       setFile(null);
     } finally {
       setBusy(false);
+      setProgress(null);
     }
   }
   async function rematch(row, change = {}) {
@@ -144,7 +165,7 @@ export default function Prescription() {
     }
   }
 
-  if (busy) return <Reading file={file} />;
+  if (busy) return <Reading file={file} progress={progress} />;
   if (!data)
     return (
       <div className="stack">

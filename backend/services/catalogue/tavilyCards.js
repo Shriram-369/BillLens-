@@ -1,5 +1,5 @@
 // Turns pharmacy search results into tidy product cards. Nothing here is stored.
-const MERCHANTS = { "1mg.com": "1mg", "pharmeasy.in": "PharmEasy", "netmeds.com": "Netmeds", "apollopharmacy.in": "Apollo Pharmacy", "janaushadhi.gov.in": "Jan Aushadhi" };
+const MERCHANTS = { "1mg.com": "1mg", "pharmeasy.in": "PharmEasy", "netmeds.com": "Netmeds", "apollopharmacy.in": "Apollo Pharmacy", "truemeds.in": "Truemeds", "janaushadhi.gov.in": "Jan Aushadhi" };
 const TRACKING = /^(utm_.*|gclid|fbclid|srsltid|ref|source)$/i;
 // Search, category and article pages are reading material, not one product.
 const LISTING = /\/(search|categor(y|ies)|blogs?|articles?|news|diseases?|manufacturers?|brands?|collections?|all-medicines|salts?|generics?)(\/|$)/i;
@@ -33,9 +33,9 @@ function cleanTitle(title) {
   let out = String(title || "").replace(/\s+/g, " ").trim().replace(SEO, "").replace(/^buy\s+/i, "");
   for (let before = ""; before !== out; ) {
     before = out;
-    out = out.replace(TAIL, "").replace(/\s+(online|price)$/i, "").trim();
+    out = out.replace(TAIL, "").replace(/\s*[|:–—-]+\s*$/, "").replace(/\s+(online|price)$/i, "").trim();
   }
-  return out.length >= 3 ? out : String(title || "").trim();
+  return out.length >= 3 ? out : String(title || "").replace(/\s*[|:–—-]+\s*$/, "").trim();
 }
 
 const FORM = /\b(tablets?|capsules?|softgels?|gumm(?:y|ies)|syrup|suspension|powder|cream|ointment|gel|lotion|drops|injection|spray|inhaler|sachets?)\b/i;
@@ -57,7 +57,8 @@ function pack(title, text) {
   return { packSize: size, dosageForm };
 }
 
-const NOISE = /₹|\bmrp\b|\brs\.?\s*\d|discount|% ?off|add to (cart|bag)|delivery|cashback|coupon|offers?\b|login|sign ?up|in stock|out of stock|view all|home ?[>›]|best price|buy |order /i;
+const NOISE = /₹|\bmrp\b|\brs\.?\s*\d|discount|% ?off|add to (cart|bag)|delivery|cashback|coupon|offers?\b|login|sign ?up|in stock|out of stock|view all|home\s*[>›/]|best price|best e[- ]?pharmacy|e[- ]?pharmacy in india|online pharmacy|india'?s (largest|trusted|leading)|tata 1mg|buy |order /i;
+const BREADCRUMB = /(?:^|\s)Home(?=[A-Z>›/])/;
 function details(content, title) {
   const plain = String(content || "")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
@@ -67,7 +68,7 @@ function details(content, title) {
   const kept = [];
   for (let part of plain.split(/(?<=[.!?])\s+|\s*[|•·\n]\s*|#+|\s*\.\.\.\s*/)) {
     part = part.replace(/\s+/g, " ").trim();
-    if (part.split(" ").length < 5 || NOISE.test(part) || cleanTitle(part) === title) continue;
+    if (part.split(" ").length < 5 || NOISE.test(part) || BREADCRUMB.test(part) || cleanTitle(part) === title) continue;
     if (part.replace(/[^a-z]/gi, "").length < part.length * 0.6) continue;
     kept.push(part);
     if (kept.join(" ").length > 90) break;
@@ -90,7 +91,8 @@ function card(page, price = null) {
     // A government list shows prices but sells nothing.
     canBuy: !!price && key !== "janaushadhi.gov.in",
     url: page.url,
+    imageUrl: page.imageUrl || null,
   };
 }
 
-module.exports = { card, cleanTitle, normalizeUrl, isProductPage };
+module.exports = { card, cleanTitle, details, normalizeUrl, isProductPage };

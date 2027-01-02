@@ -35,15 +35,12 @@ function Steps({ step }) {
   );
 }
 function Upload() {
-  const { health, demo, notify } = useApp(),
+  const { notify } = useApp(),
     nav = useNavigate();
   const [files, set] = useState([]),
     [progress, setProgress] = useState(null);
   const { data } = useLoad("/family"),
     consent = useConsent();
-  useEffect(() => {
-    if (new URLSearchParams(location.search).has("demo")) demo();
-  }, []);
   const busy = progress != null;
   async function submit(e) {
     e.preventDefault();
@@ -89,9 +86,6 @@ function Upload() {
       <Steps step={0} />
       <div className="row">
         <h1>Analyze Your Bill</h1>
-        <button className="secondary" onClick={demo}>
-          Try a sample bill
-        </button>
       </div>
       <article>
         <form onSubmit={submit} className="stack">
@@ -158,11 +152,13 @@ function Letter({ a, url }) {
   const [draft, set] = useState(a.letter),
     [ids, select] = useState(a.findings.map((f) => f.id)),
     [missing, setMissing] = useState(false),
+    [busyAction, setBusyAction] = useState(""),
     { notify, health } = useApp(),
     box = useRef(null),
     wanted = a.findings.find((f) => f.id === useLocation().state?.finding);
   const heading = wanted && wanted.name + " – " + (wanted.types || [wanted.type]).join(", ");
-  async function generate(opts = {}) {
+  async function generate(opts = {}, action = "rebuild") {
+    setBusyAction(action);
     try {
       const r = await api(
         url + "/clarification-letter",
@@ -178,6 +174,8 @@ function Letter({ a, url }) {
       }
     } catch (e) {
       notify(e.message);
+    } finally {
+      setBusyAction("");
     }
   }
   useEffect(() => {
@@ -221,12 +219,14 @@ function Letter({ a, url }) {
         </label>
       ))}
       <div className="actions">
-        <button className="secondary" onClick={() => generate()}>
-          Rebuild from selection
+        <button className="secondary" disabled={!!busyAction} onClick={() => generate({}, "rebuild")}>
+          {busyAction === "rebuild" && <span className="spinner" aria-hidden="true" />}
+          {busyAction === "rebuild" ? "Drafting…" : "Rebuild from selection"}
         </button>
         {health.documentAI && (
-          <button className="secondary" onClick={() => generate({ ai: true })}>
-            Polish questions with AI
+          <button className="secondary" disabled={!!busyAction} onClick={() => generate({ ai: true }, "ai")}>
+            {busyAction === "ai" && <span className="spinner" aria-hidden="true" />}
+            {busyAction === "ai" ? "Drafting…" : "Polish questions with AI"}
           </button>
         )}
       </div>
@@ -239,11 +239,13 @@ function Letter({ a, url }) {
         onChange={(e) => set(e.target.value)}
       />
       <div className="actions">
-        <button className="btn" onClick={() => generate({ draft, save: true })}>
-          Save draft
+        <button className="btn" disabled={!!busyAction} onClick={() => generate({ draft, save: true }, "save")}>
+          {busyAction === "save" && <span className="spinner" aria-hidden="true" />}
+          {busyAction === "save" ? "Saving…" : "Save draft"}
         </button>
         <button
           className="secondary"
+          disabled={!!busyAction}
           onClick={() =>
             navigator.clipboard.writeText(draft).then(() => notify("Copied"))
           }
@@ -252,9 +254,11 @@ function Letter({ a, url }) {
         </button>
         <button
           className="secondary"
-          onClick={() => generate({ draft, pdf: true })}
+          disabled={!!busyAction}
+          onClick={() => generate({ draft, pdf: true }, "pdf")}
         >
-          Download PDF
+          {busyAction === "pdf" && <span className="spinner" aria-hidden="true" />}
+          {busyAction === "pdf" ? "Preparing…" : "Download PDF"}
         </button>
       </div>
     </article>

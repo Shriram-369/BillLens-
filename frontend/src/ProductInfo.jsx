@@ -1,5 +1,6 @@
 import { text } from "./i18n/text";
 import DynamicLoader from "./components/common/DynamicLoader";
+import ItemThumbnail from "./components/common/ItemThumbnail";
 import SourceBadge from "./SourceBadge";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -213,8 +214,9 @@ export function ReportProduct({ name }) {
 export function ProductCard({ p, children }) {
   return (
     <article className="flex flex-col gap-3">
-      <div>
+      <div className="flex items-start justify-between gap-2">
         <SourceBadge item={p} />
+        <ItemThumbnail form={p.form || p.pack || p.name} type={p.kind} size="sm" />
       </div>
       <small>
         {p.kind} · {p.source}

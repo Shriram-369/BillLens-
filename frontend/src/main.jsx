@@ -16,7 +16,6 @@ import {
   Tags,
   ChevronDown,
   ArrowRight,
-  ArrowUpRight,
   ShieldCheck,
   Moon,
   Sun,
@@ -33,7 +32,6 @@ const Audit = lazy(() => import("./Audit")),
   Products = lazy(() => import("./Products")),
   Account = lazy(() => import("./Account"));
 function Home() {
-  const { demo } = useApp();
   return (
     <>
       <section className="hero">
@@ -57,9 +55,6 @@ function Home() {
               Check Price
             </Link>
           </div>
-          <button className="link mt-5" onClick={demo}>
-            Try a sample bill <ArrowUpRight />
-          </button>
         </div>
         <div className="sample">
           <div className="paper">
@@ -282,15 +277,6 @@ function App() {
       return () => clearTimeout(t);
     }
   }, [msg]);
-  const demo = async () => {
-    if (!user) return nav("/login", { state: { back: "/analyze?demo=1" } });
-    try {
-      const a = await api("/audits/demo", {});
-      nav("/audit/" + a.sessionId + "/processing");
-    } catch (e) {
-      notify(e.message);
-    }
-  };
   const guard = (el) =>
     user === undefined ? (
       <p>Opening account…</p>
@@ -304,7 +290,7 @@ function App() {
       />
     );
   return (
-    <AppContext.Provider value={{ user, setUser, health, notify, demo }}>
+    <AppContext.Provider value={{ user, setUser, health, notify }}>
       <header>
         <div className="wrap flex flex-wrap items-center">
           <Link className="logo" to="/">

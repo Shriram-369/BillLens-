@@ -5,7 +5,6 @@
  "Clarification letter": "Clarification letter",
  "Choose a PDF, PNG, JPG or WebP.": "Choose a PDF, PNG, JPG or WebP.",
  "Analyze Your Bill": "Analyze Your Bill",
- "Try a sample bill": "Try a sample bill",
  "Documents from one hospital visit": "Documents from one hospital visit",
  "Include the final bill. Add receipts, an estimate, a discharge summary or reports together.": "Include the final bill. Add receipts, an estimate, a discharge summary or reports together.",
  "Drop files here or browse": "Drop files here or browse",
@@ -697,5 +696,18 @@
  "No clear price": "No clear price",
  "Found {0} live listings · {1} (pack sizes vary)": "Found {0} live listings · {1} (pack sizes vary)",
  "Found {0} live listings · {1} – {2} (pack sizes vary)": "Found {0} live listings · {1} – {2} (pack sizes vary)",
- "Prices fetched from pharmacy listings — confirm pack size & MRP on seller page": "Prices fetched from pharmacy listings — confirm pack size & MRP on seller page"
+ "Prices fetched from pharmacy listings — confirm pack size & MRP on seller page": "Prices fetched from pharmacy listings — confirm pack size & MRP on seller page",
+ "View details": "View details",
+ "Compare prices & buy": "Compare prices & buy",
+ "Key ingredients": "Key ingredients",
+ "Uses": "Uses",
+ "Precautions": "Precautions",
+ "Cheapest listing": "Cheapest listing",
+ "How to use": "How to use",
+ "Confirm pack size, composition, and MRP on the pharmacy page or with a pharmacist.": "Confirm pack size, composition, and MRP on the pharmacy page or with a pharmacist.",
+ "Reading document pages...": "Reading document pages...",
+ "Checking line items...": "Checking line items...",
+ "Preparing summary...": "Preparing summary...",
+ "Drafting…": "Drafting…",
+ "Saving…": "Saving…"
 }

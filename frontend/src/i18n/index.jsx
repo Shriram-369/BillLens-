@@ -91,7 +91,12 @@ export function Translated({ text }) {
   return (
     <span data-no-translate style={{ whiteSpace: "pre-wrap" }}>
       {cache.get(key) || text}
-      {!cache.has(key) && <small className="block">{state.key === key && state.failed ? "Translation unavailable. Showing English." : "Translating…"}</small>}
+      {!cache.has(key) && (
+        <small className="inline-flex items-center gap-1.5 mt-1">
+          {!(state.key === key && state.failed) && <span className="spinner" aria-hidden="true" />}
+          {state.key === key && state.failed ? "Translation unavailable. Showing English." : "Translating…"}
+        </small>
+      )}
     </span>
   );
 }

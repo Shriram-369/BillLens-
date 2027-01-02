@@ -58,3 +58,45 @@ test("reference results say whether they are product pages", async (t) => {
   const list = await sources("biotin", web([{ url: "https://www.1mg.com/otc/b", title: "a" }, { url: "https://www.nhs.uk/b", title: "b" }]));
   assert.deepEqual(list.map((s) => s.product), [true, false]);
 });
+
+test("card cleanup strips trailing pipes, breadcrumbs, and pharmacy SEO filler", () => {
+  assert.equal(cleanTitle("Dolo 650 Tablet | "), "Dolo 650 Tablet");
+  const c = card({
+    title: "Carbamide Forte Biotin Tablet | 1mg",
+    url: "https://www.1mg.com/otc/biotin",
+    content: "HomeVitamins & NutritionBiotin. Tata 1mg, best e pharmacy in India. Carbamide Forte Biotin supports healthy hair and nail growth.",
+    text: "",
+    imageUrl: "https://cdn.example.com/biotin.jpg",
+  }, 399);
+  assert.equal(c.details, "Carbamide Forte Biotin supports healthy hair and nail growth.");
+  assert.equal(c.imageUrl, "https://cdn.example.com/biotin.jpg");
+});
+
+test("liveDetails deduplicates offers, sorts cheapest first, and summarizes info", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const { liveDetails } = require("../services/catalogue/tavilyLookup");
+  const fakeFetch = async () => ({
+    ok: true,
+    json: async () => ({
+      images: ["https://cdn.example.com/dolo.png"],
+      results: [
+        { url: "https://pharmeasy.in/p/dolo-650", title: "Dolo 650 Strip of 15 Tablets | PharmEasy", raw_content: "Dolo 650 Strip of 15 Tablets MRP ₹34.5" },
+        { url: "https://www.1mg.com/drugs/dolo-650", title: "Dolo 650 Strip of 15 Tablets | 1mg", raw_content: "Dolo 650 Strip of 15 Tablets MRP ₹30.0" },
+        { url: "https://www.1mg.com/drugs/dolo-650?utm_source=x", title: "Dolo 650 Strip of 15 Tablets | 1mg", raw_content: "Dolo 650 Strip of 15 Tablets MRP ₹30.0" },
+      ],
+    }),
+  });
+  const fakeAsk = async () => ({
+    composition: "Paracetamol (650mg)",
+    uses: "Used for fever and mild to moderate pain.",
+    howToUse: "Take after food as advised by your doctor.",
+    precautions: "Do not exceed the recommended daily dose.",
+  });
+  const res = await liveDetails({ name: "Dolo 650", packSize: "15 tablets" }, fakeAsk, fakeFetch);
+  assert.equal(res.offers.length, 2);
+  assert.equal(res.offers[0].merchantName, "1mg");
+  assert.equal(res.offers[0].pricePaise, 3000);
+  assert.equal(res.offers[1].merchantName, "PharmEasy");
+  assert.equal(res.imageUrl, "https://cdn.example.com/dolo.png");
+  assert.equal(res.info.composition, "Paracetamol (650mg)");
+});

@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, money } from "./api";
 import SourceBadge from "./SourceBadge";
+import ItemThumbnail from "./components/common/ItemThumbnail";
+import ProductDetailDrawer from "./components/common/ProductDetailDrawer";
 
 const price = (r) => (r.mrp ? money(r.mrp) + (r.old ? " (old listed price)" : "") : "Not available");
 const unit = (r) => (r.perUnit ? money(r.perUnit) + " per unit" : "—");
@@ -92,10 +94,28 @@ export default function LivePrices({ query, onBusy = () => {}, onLinks = () => {
         </article>
       )}
       {busy === "web" && (
-        <p role="status" className="status-pill">
-          <span className="spinner" aria-hidden="true" />
-          Checking live web prices...
-        </p>
+        <div className="stack">
+          <p role="status" className="status-pill">
+            <span className="spinner" aria-hidden="true" />
+            Checking live web prices...
+          </p>
+          <div className="live-grid" aria-hidden="true">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="live-card">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="skeleton h-5 w-24" />
+                  <div className="skeleton h-12 w-12" />
+                </div>
+                <div className="skeleton h-6 w-3/4" />
+                <div className="skeleton h-10 w-full" />
+                <div className="flex items-center justify-between gap-2 mt-2">
+                  <div className="skeleton h-6 w-16" />
+                  <div className="skeleton h-9 w-28" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       )}
       {message && (
         <div role="status" className="warn">
@@ -141,6 +161,7 @@ export default function LivePrices({ query, onBusy = () => {}, onLinks = () => {
 
 // Prices read straight off listing pages: pack and strength were not checked.
 function Listings({ data }) {
+  const [activeCard, setActiveCard] = useState(null);
   const cards = data.cards || [];
   const priced = cards.filter((c) => c.pricePaise);
   const prices = priced.map((c) => c.pricePaise / 100);
@@ -156,8 +177,23 @@ function Listings({ data }) {
       )}
       <div className="live-grid">
         {cards.map((c) => (
-          <article key={c.url} className="live-card">
-            <span className="badge medium normal-case justify-self-start">Live web price</span>
+          <article
+            key={c.url}
+            className="live-card live-card-clickable"
+            role="button"
+            tabIndex={0}
+            onClick={() => setActiveCard(c)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setActiveCard(c);
+              }
+            }}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <span className="badge medium normal-case">Live web price</span>
+              <ItemThumbnail form={c.dosageForm} type={c.dosageForm} imageUrl={c.imageUrl} alt={c.cleanTitle} />
+            </div>
             <h3 className="clamp-2" title={c.cleanTitle} data-no-translate>{c.cleanTitle}</h3>
             <div>
               {(c.packSize || c.dosageForm) && (
@@ -169,16 +205,26 @@ function Listings({ data }) {
             </div>
             <div className="live-foot">
               {c.displayPrice ? <b>{c.displayPrice}</b> : <small>No clear price</small>}
-              <a className="secondary" href={c.url} target="_blank" rel="noopener noreferrer">
-                <span>{c.canBuy ? `Buy on ${c.merchantName}` : `View on ${c.merchantName}`}</span>
-                <span aria-hidden="true">↗</span>
-              </a>
+              <div className="flex items-center gap-2 ml-auto">
+                <span className="link text-xs">View details</span>
+                <a
+                  className="secondary"
+                  href={c.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <span>{c.canBuy ? `Buy on ${c.merchantName}` : `View on ${c.merchantName}`}</span>
+                  <span aria-hidden="true">↗</span>
+                </a>
+              </div>
             </div>
           </article>
         ))}
       </div>
       <small>Prices fetched from pharmacy listings — confirm pack size & MRP on seller page</small>
       <small>{`Checked ${text(data.checkedAt.slice(0, 10))}. Not saved by BillLens.`}</small>
+      {activeCard && <ProductDetailDrawer card={activeCard} onClose={() => setActiveCard(null)} />}
     </section>
   );
 }
