@@ -359,7 +359,7 @@ router.patch("/admin/requests/:id", async (req, res) => {
   const row = await Request.findOneAndUpdate(
     { _id: oid.parse(req.params.id), ...queued },
     { $set: { status: z.enum(["pending", "added", "dismissed"]).parse(req.body.status) } },
-    { new: true },
+    { returnDocument: "after" },
   );
   res.json(row || fail("Unknown request.", 404));
 });

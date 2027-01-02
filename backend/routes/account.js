@@ -118,7 +118,7 @@ for (const [url, model, schema] of [
       (await model.findOneAndUpdate(
         { ...own(req), _id: oid.parse(req.params.id) },
         data,
-        { new: true },
+        { returnDocument: "after" },
       )) || fail("Record unavailable.", 404),
     );
   });
@@ -151,7 +151,7 @@ for (const method of ["post", "delete"])
       const u = await User.findByIdAndUpdate(
         req.user.id,
         { [method === "post" ? "$addToSet" : "$pull"]: { saved: k } },
-        { new: true },
+        { returnDocument: "after" },
       );
       res.json(view(u));
     },

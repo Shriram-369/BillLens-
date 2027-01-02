@@ -82,7 +82,7 @@ export default function LivePrices({ query, onBusy = () => {} }) {
             <p key={r.key + (r.generic ? "g" : "")}>
               <b>{r.name}</b> · {money(r.mrp)} {r.pack && `for ${r.pack}`}
               <br />
-              <small>{r.generic && "Jan Aushadhi generic equivalent · "}{r.trustLevel === "verified_official" ? (r.ceiling ? "Official ceiling price" : "Official list") : r.trustLevel === "secondary_compiled" ? "Compiled list, not cross-checked" : "Catalogue snapshot (dated)"} · {r.source} · {r.date}</small>
+              <small>{r.generic && "Jan Aushadhi generic equivalent · "}{r.trustLevel === "verified_official" ? (r.ceiling ? "Official ceiling price" : "Official list") : r.trustLevel === "secondary_compiled" ? "Compiled list, not cross-checked" : "Catalogue snapshot (dated) · may be out of date, confirm on the pack"} · {r.source} · {r.date}</small>
             </p>
           ))}
         </article>

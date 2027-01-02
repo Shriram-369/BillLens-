@@ -295,6 +295,9 @@ export default function ProductInfo({ id, name, quantity, paid, unit }) {
       </div>
       <div>
         <h2>{p.name}</h2>
+      {p.kind === "Medicine" && !p.info && !p.ingredientGuides?.length && (
+        <p role="note" className="callout">No usage guide for this medicine yet. Ask a doctor or pharmacist about its use and safety.</p>
+      )}
         <SourceBadge item={p} />
         <p>
           {[p.composition, p.maker, p.pack, p.group, info?.chemicalName]

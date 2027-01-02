@@ -175,7 +175,7 @@ async function start(a) {
   const active = await Audit.findOneAndUpdate(
     { _id: a.id, status: { $in: ["Uploaded", "Failed"] }, __v: a.__v },
     { $set: { status: "Processing", stage: states[1] }, $inc: { __v: 1 } },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!active)
     fail("Processing is already in progress or the record changed.", 409);
