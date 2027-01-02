@@ -25,16 +25,36 @@ export function plain(l) {
   return { perDay, unit, text: how && how + food };
 }
 const packSize = (l) => l.choices?.find((c) => c.key === l.key)?.count || null;
-// "As needed" medicines without a count are priced as one pack.
-const assumedPack = (l) => l.asNeeded && !l.quantity;
-const quantityOf = (l) => {
-  if (l.type === "Lab/Test") return null;
-  if (l.quantity) return l.quantity;
-  if (assumedPack(l)) return packSize(l) || 1;
-  if (l.type === "Supply") return 1;
-  const { perDay, unit } = plain(l);
-  return unit && perDay && l.days ? Math.ceil(perDay * l.days) : null;
+// What the local records say a row costs. A missing or zero figure is no price.
+const localValue = (c) => {
+  if (!c) return null;
+  if (c.cost > 0 && c.trust) return { amount: c.cost, note: (c.ceiling ? "Official ceiling price, before tax" : c.jan ? "Jan Aushadhi" : c.trust === "Verified Official" ? "Official price" : "Snapshot price") + (c.date ? " · " + c.date : ""), old: c.old };
+  if (c.cost > 0) return { amount: c.cost, note: c.jan ? "Jan Aushadhi" : "Listed price" };
+  if (c.generic > 0) return { amount: c.generic, note: "Jan Aushadhi equivalent" };
+  if (c.branded > 0) return { amount: c.branded, note: c.brandedOld ? "Old listed price" : "Listed price", old: c.brandedOld };
+  return null;
 };
+// The web is asked for any row with no priced local record: none is selected,
+// or the selected one has no price. `c` is the selected record's quote.
+const needsWeb = (l, c) => {
+  if (l.type === "Lab/Test") return false;
+  if (l.key) return c?.key === l.key && !localValue(c);
+  return true;
+};
+const webOf = (l, c) => (needsWeb(l, c) && l.web?.price ? l.web : null);
+const fromDays = (l) => {
+  const { perDay, unit } = plain(l);
+  return !l.asNeeded && unit && perDay && l.days ? Math.ceil(perDay * l.days) : null;
+};
+// A priced row with no count of its own is priced as one pack.
+const assumedPack = (l, c) => l.type !== "Lab/Test" && (!!l.key || !!webOf(l, c)) && !l.quantity && !fromDays(l);
+const quantityOf = (l, c) => {
+  if (l.type === "Lab/Test") return null;
+  if (l.quantity || fromDays(l)) return l.quantity || fromDays(l);
+  return assumedPack(l, c) ? (webOf(l, c) ? webOf(l, c).units : packSize(l)) || 1 : null;
+};
+// "PO" is prescription shorthand for a medicine swallowed.
+const route = (s) => String(s || "").replace(/\b(p\.o\.|po\b)/gi, "Oral");
 const STRENGTH = /\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu|%)(?![a-z])/gi;
 const READING = ["Reading document pages...", "Checking line items...", "Preparing summary..."];
 
@@ -86,6 +106,7 @@ export default function Prescription() {
     [rows, setRows] = useState(saved?.rows || []),
     [prices, setPrices] = useState({}),
     [working, setWorking] = useState(null),
+    [searching, setSearching] = useState([]),
     [error, setError] = useState("");
   const consent = useConsent();
   const latest = useRef(0),
@@ -117,6 +138,26 @@ export default function Prescription() {
   useEffect(() => {
     if (saved) price(saved.rows);
   }, []);
+
+  // Rows the local records cannot price are looked up online, two at a time.
+  const asked = useRef(new Set());
+  useEffect(() => {
+    for (const r of rows) {
+      if (asked.current.size >= 2) break;
+      const tag = r.id + "|" + r.name;
+      if (r.web !== undefined || !needsWeb(r, prices[r.id]) || asked.current.has(tag)) continue;
+      asked.current.add(tag);
+      setSearching((s) => [...s, r.id]);
+      const done = (web) => {
+        asked.current.delete(tag);
+        setSearching((s) => s.filter((id) => id !== r.id));
+        setRows((current) => current.map((x) => (x.id === r.id && x.name === r.name ? { ...x, web } : x)));
+      };
+      api("/prescriptions/live", { name: r.name, strength: r.strength || "", form: r.form || r.dosageForm || "", type: r.type })
+        .then((res) => done(res.found || { none: true, message: res.message || "", off: res.off }))
+        .catch((e) => done({ none: true, message: e.message }));
+    }
+  }, [rows, prices]);
 
   async function scan([f]) {
     setFile(f);
@@ -153,7 +194,7 @@ export default function Prescription() {
       const found = await api("/prescriptions/match", { name, strength, form: row.form || "", dose: row.dose || "", type: change.type });
       setRows((current) => {
         const updated = current.map((r) =>
-          r.id === row.id ? { ...r, ...change, ...found, name, strength, draft: found.corrected || name, unclear: false, product: found.choices.find((c) => c.key === found.key)?.name, quantity: r.quantity } : r,
+          r.id === row.id ? { ...r, ...change, ...found, name: found.name || name, strength, draft: found.corrected || found.name || name, unclear: false, product: found.choices.find((c) => c.key === found.key)?.name, quantity: r.quantity, web: undefined } : r,
         );
         price(updated);
         return updated;
@@ -177,16 +218,23 @@ export default function Prescription() {
 
   // What one row costs, and where that figure comes from.
   const value = (r) => {
-    const c = prices[r.id];
-    if (!c) return null;
-    if (c.cost != null && c.trust) return { amount: c.cost, note: (c.ceiling ? "Official ceiling price, before tax" : c.jan ? "Jan Aushadhi" : c.trust === "Verified Official" ? "Official price" : "Snapshot price") + (c.date ? " · " + c.date : ""), old: c.old };
-    if (c.cost != null) return { amount: c.cost, note: c.jan ? "Jan Aushadhi" : "Listed price" };
-    if (c.generic != null) return { amount: c.generic, note: "Jan Aushadhi equivalent" };
-    if (c.branded != null) return { amount: c.branded, note: c.brandedOld ? "Old listed price" : "Listed price", old: c.brandedOld };
-    return null;
+    const web = webOf(r, prices[r.id]);
+    if (web) {
+      const packs = web.units ? Math.ceil(quantityOf(r, prices[r.id]) / web.units) : 1;
+      const times = (n) => Math.round(n * 100 * packs) / 100;
+      return {
+        amount: times(web.price),
+        high: times(web.high || web.price),
+        web,
+        note: web.units ? `${packs} × ${web.units}` : web.high > web.price ? "Price of one pack · pack sizes vary" : "Pack size not stated — one pack shown",
+      };
+    }
+    return localValue(prices[r.id]);
   };
-  const counted = rows.filter((r) => quantityOf(r)).map(value).filter(Boolean);
-  const total = counted.reduce((n, v) => n + Math.round(v.amount * 100), 0) / 100;
+  const counted = rows.filter((r) => quantityOf(r, prices[r.id])).map(value).filter(Boolean);
+  const sum = (pick) => counted.reduce((n, v) => n + Math.round(pick(v) * 100), 0) / 100;
+  const total = sum((v) => v.amount), upper = sum((v) => v.high || v.amount);
+  const span = (low, high) => (high > low ? `${money(low)} – ${money(high)}` : money(low));
   const unpriced = rows.length - counted.length;
 
   return (
@@ -208,10 +256,11 @@ export default function Prescription() {
         <>
           <section className="estimate-total" aria-label="Total estimated cost">
             <small>Total Estimated Cost</small>
-            <strong className="tabular-nums">{counted.length ? money(total) : "Not available"}</strong>
+            <strong className="tabular-nums">{counted.length ? span(total, upper) : "Not available"}</strong>
             <small>
               {`${text(counted.length)} of ${text(rows.length)} items priced · ${text(unpriced)} unpriced${text(counted.some((v) => v.old) && " · includes old listed prices")}`}
             </small>
+            {counted.some((v) => v.web) && <small>Includes live web prices — confirm on the seller page.</small>}
           </section>
           <div className="table-card">
             <table className="audit-table rx-table">
@@ -228,7 +277,7 @@ export default function Prescription() {
               </thead>
               <tbody>
                 {rows.map((r) => {
-                  const q = quantityOf(r),
+                  const q = quantityOf(r, prices[r.id]),
                     v = value(r),
                     label = r.name;
                   return (
@@ -243,6 +292,7 @@ export default function Prescription() {
                         {(r.strength || r.dosageForm) && <small>{[r.strength, r.dosageForm].filter(Boolean).join(" · ")}</small>}
                         {r.composition && <small>{r.composition}{r.compositionSource === "inferred" ? " (inferred from the name)" : ""}</small>}
                         {r.corrected && <small>Spelling corrected</small>}
+                        {r.readAs && <small>{`Read as “${text(r.readAs)}” — edit the name if that is wrong.`}</small>}
                         {(r.unclear || r.confidence === "low") && <span className="badge medium">Hard to read · check with pharmacist</span>}
                       </td>
                       <td data-label="Type">
@@ -255,11 +305,11 @@ export default function Prescription() {
                       <td data-label="Dosage">
                         {r.type === "Medicine" && (
                           <div className="rx-dose">
-                            <input aria-label={"Frequency of " + label} placeholder="1-0-1 or BD" value={r.dose || r.frequency || ""} onChange={(e) => patch(r.id, { dose: e.target.value, frequency: e.target.value, timing: r.timing, asNeeded: /sos|prn/i.test(e.target.value), quantity: null })} />
+                            <input aria-label={"Frequency of " + label} placeholder="1-0-1 or BD" value={route(r.dose || r.frequency)} onChange={(e) => patch(r.id, { dose: e.target.value, frequency: e.target.value, timing: r.timing, asNeeded: /sos|prn/i.test(e.target.value), quantity: null })} />
                             <input type="number" min="1" max="365" aria-label={"Days for " + label} placeholder="Days" value={r.days ?? ""} onChange={(e) => patch(r.id, { days: Math.min(365, Math.floor(+e.target.value)) || null, quantity: null })} />
                           </div>
                         )}
-                        {[r.timing, r.notes].filter(Boolean).length > 0 && <small>{[r.timing, r.notes].filter(Boolean).join(" · ")}</small>}
+                        {[r.timing, r.notes].filter(Boolean).length > 0 && <small>{[r.timing, r.notes].filter(Boolean).map(route).join(" · ")}</small>}
                       </td>
                       <td data-label="Qty">
                         <input
@@ -272,17 +322,17 @@ export default function Prescription() {
                           value={q ?? ""}
                           onChange={(e) => patch(r.id, { quantity: Math.min(10000, Math.floor(+e.target.value)) || null, qtySource: "manual" })}
                         />
-                        {assumedPack(r) ? <small>As needed — 1 pack assumed</small> : r.type === "Supply" && !r.quantity ? <small>1 assumed</small> : q && <small>{r.quantity && r.qtySource !== "calculated" ? (r.qtySource === "manual" ? "Entered by you" : "As written") : "Calculated"}</small>}
+                        {assumedPack(r, prices[r.id]) ? <small>1 pack assumed — edit qty</small> : q && <small>{r.quantity && r.qtySource !== "calculated" ? (r.qtySource === "manual" ? "Entered by you" : "As written") : "Calculated"}</small>}
                       </td>
                       <td data-label="Reference">
                         <select
                           aria-label={"Matched reference for " + label}
                           value={r.key}
-                          onChange={(e) => patch(r.id, { key: e.target.value, product: r.choices.find((c) => c.key === e.target.value)?.name })}
+                          onChange={(e) => patch(r.id, { key: e.target.value, auto: false, product: r.choices.find((c) => c.key === e.target.value)?.name })}
                         >
-                          <option value="">{r.choices.length ? "Choose a match" : "No catalogue match"}</option>
+                          <option value="">{r.choices.some((c) => !c.related) ? "Choose a match" : "No catalogue match"}</option>
                           {r.choices.map((c) => (
-                            <option key={c.key} value={c.key}>{c.name}{c.trust ? " · " + c.trust : ""}</option>
+                            <option key={c.key} value={c.key}>{c.related ? `${c.name} · similar product` : c.name + (c.trust ? " · " + c.trust : "")}</option>
                           ))}
                         </select>
                         {r.choices.find((c) => c.key === r.key)?.trust && (
@@ -290,13 +340,25 @@ export default function Prescription() {
                             {r.choices.find((c) => c.key === r.key).trust}
                           </span>
                         )}
+                        {r.auto && r.key && <small>{r.type === "Medicine" ? "Strength not written — check which one was prescribed." : "Closest match selected — check the size and type."}</small>}
                         {!r.key && r.suggestion && <small>{`Looks like ${text(r.suggestion)}? Choose it only if that is what was written.`}</small>}
-                        {!r.key && !r.choices.length && (
+                        {!r.key && r.choices.some((c) => c.related) && <small>Similar names are listed. Choose one only if it is what was written.</small>}
+                        {needsWeb(r, prices[r.id]) && (
                           <Link className="link" target="_blank" rel="noopener noreferrer" to={"/check-price/results?q=" + encodeURIComponent(r.draft)}>Search prices</Link>
                         )}
                       </td>
                       <td data-label="Price" className="num">
-                        {v && q ? (
+                        {searching.includes(r.id) ? (
+                          <small role="status" className="rx-searching"><span className="spinner" aria-hidden="true" /><span>Checking live web prices...</span></small>
+                        ) : v?.web && q ? (
+                          <>
+                            <b>{span(v.amount, v.high)}</b>
+                            <span className="badge medium normal-case">Live web price</span>
+                            <small>{v.note}</small>
+                            <small data-no-translate>{v.web.name}</small>
+                            <a className="link" href={v.web.url} target="_blank" rel="noopener noreferrer">{`View on ${v.web.merchant}`}</a>
+                          </>
+                        ) : v && q ? (
                           <>
                             <b>{money(v.amount)}</b>
                             <small>{v.note}</small>
@@ -308,7 +370,10 @@ export default function Prescription() {
                         ) : v ? (
                           <small>{`${text(money(v.amount))} a pack · add quantity`}</small>
                         ) : (
-                          <small>{r.key ? "No reference price" : "Not priced"}</small>
+                          <>
+                            <small>{r.key ? "No reference price" : "Not priced"}</small>
+                            {needsWeb(r, prices[r.id]) && r.web?.none && !r.web.off && <small>{r.web.message || "No confirmed live price was found."}</small>}
+                          </>
                         )}
                       </td>
                       <td className="act">

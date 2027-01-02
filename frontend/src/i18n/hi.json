@@ -701,7 +701,6 @@
  "Compare prices & buy": "कीमतों की तुलना करें और खरीदें",
  "Key ingredients": "मुख्य घटक",
  "Uses": "उपयोग",
- "Precautions": "सावधानियाँ",
  "Cheapest listing": "सबसे सस्ती लिस्टिंग",
  "How to use": "इस्तेमाल का तरीका",
  "Confirm pack size, composition, and MRP on the pharmacy page or with a pharmacist.": "फ़ार्मेसी के पृष्ठ पर या फ़ार्मासिस्ट से पैक का आकार, घटक और MRP पक्का करें।",
@@ -709,5 +708,14 @@
  "Checking line items...": "पंक्तियाँ जाँची जा रही हैं...",
  "Preparing summary...": "सारांश तैयार हो रहा है...",
  "Drafting…": "मसौदा तैयार हो रहा है…",
- "Saving…": "सहेजा जा रहा है…"
+ "1 pack assumed — edit qty": "1 पैक माना गया — मात्रा बदल सकते हैं",
+ "Oral": "मुँह से",
+ "Includes live web prices — confirm on the seller page.": "लाइव वेब कीमतें शामिल हैं — विक्रेता के पृष्ठ पर पक्का करें।",
+ "Pack size not stated — one pack shown": "पैक का आकार नहीं लिखा — एक पैक दिखाया गया है",
+ "{0} · similar product": "{0} · मिलता-जुलता उत्पाद",
+ "Similar names are listed. Choose one only if it is what was written.": "मिलते-जुलते नाम सूची में हैं। वही लिखा हो तभी चुनें।",
+ "Closest match selected — check the size and type.": "सबसे नज़दीकी मिलान चुना गया है — आकार और प्रकार जाँचें।",
+ "Price of one pack · pack sizes vary": "एक पैक की कीमत · पैक के आकार अलग-अलग",
+ "Read as “{0}” — edit the name if that is wrong.": "“{0}” पढ़ा गया — गलत हो तो नाम बदलें।",
+ "Strength not written — check which one was prescribed.": "स्ट्रेंथ नहीं लिखी — कौन सी दी गई है, जाँचें।"
 }

@@ -33,11 +33,14 @@ function supply(name) {
     fits.push({ p, extra: have.length - wanted.length });
   }
   fits.sort((a, b) => !!b.p.price - !!a.p.price || a.extra - b.extra);
+  // The closest priced record is selected so the row can be estimated. Where
+  // several sizes or types fit equally, it is marked for the user to check.
+  // A fixator holds a cannula down; it is not picked for "IV cannula".
+  const priced = fits.filter((f) => (f.p.price || f.p.historicalPrice) && f.p.count && (wanted.includes("fixator") || !/fixator/i.test(f.p.name)));
   const exact = fits.filter((f) => f.extra === 0);
-  const priced = fits.filter((f) => f.p.price);
-  // Several different sizes or types are left for the user to choose.
-  const pick = priced.length === 1 ? priced[0] : exact.length === 1 ? exact[0] : null;
-  return { key: pick?.p.key || "", choices: fits.slice(0, 6).map((f) => f.p) };
+  // With nothing priced, a single exact name is still shown (the web is asked).
+  const pick = priced[0] || (exact.length === 1 ? exact[0] : null);
+  return { key: pick?.p.key || "", auto: priced.length > 1, choices: fits.slice(0, 6).map((f) => f.p) };
 }
 
 function medicine(row, name) {
@@ -68,6 +71,7 @@ function match(row) {
   return {
     type,
     suggestion: "",
+    auto: false,
     ...found,
     corrected: name.toLowerCase() !== row.name.toLowerCase() ? name : "",
     key: row.unclear ? "" : found.key,

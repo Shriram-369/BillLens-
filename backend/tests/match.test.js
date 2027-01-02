@@ -25,10 +25,10 @@ test("a look-alike medicine is suggested, never selected", () => {
   assert.match(r.suggestion, /^Erifix/);
 });
 
-test("unclear lines and ambiguous supplies are left for the user", () => {
+test("unclear lines are left alone; broad supplies select a marked closest match", () => {
   assert.equal(match({ name: "IV Cannula 20G", unclear: true }).key, "");
   const gloves = match({ name: "gloves" });
-  assert.equal(gloves.key, "");
+  assert(gloves.key && gloves.auto);
   assert(gloves.choices.length > 1);
   assert.match(name(match({ name: "Sterile gloves 7" })), /Sterile, 7 inch/);
 });

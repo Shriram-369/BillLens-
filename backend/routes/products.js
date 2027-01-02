@@ -268,6 +268,8 @@ router.post(
         continue;
       if (rx) {
         // The bundled catalogue still answers if the datasets cannot be searched.
+        const readAs = row.name;
+        row.name = webPrices.cleanName(row.name) || row.name;
         const info = details(row);
         const base = match({ ...row, type: row.type || info.type });
         const found = await datasets.enrich(row, base).catch((e) => (console.error("[datasets]", e.message), base));
@@ -282,7 +284,11 @@ router.post(
         }
         const ranked = merged.type === "Medicine" ? rank(merged, found, (k) => cat.all.get(k)) : {};
         // Dose × days is the quantity; the name is shown without its strength.
-        lines.push({ ...merged, ...found, ...ranked, type: merged.type, quantity: info.prescribedQty, name: info.displayName, corrected: found.corrected && details({ ...row, name: found.corrected }).displayName });
+        // Added after ranking, so a related product can never be picked.
+        const shown = await related({ ...found, ...ranked, type: merged.type }, info.displayName);
+        for (const p of shown.choices) choices.set(p.key, p);
+        const start = webPrices.closest({ name: info.displayName, strength: merged.strength, form: merged.form, unclear: row.unclear }, { ...found, ...ranked, choices: shown.choices, type: merged.type });
+        lines.push({ ...merged, ...found, ...ranked, key: start.key, auto: start.auto, readAs: readAs === row.name ? "" : readAs, choices: shown.choices, type: merged.type, quantity: info.prescribedQty, name: info.displayName, corrected: found.corrected && details({ ...row, name: found.corrected }).displayName });
         continue;
       }
       const hits = cat.search(name, 3),
@@ -312,6 +318,8 @@ router.post(
   },
 );
 // Re-reads one corrected name from the estimator table.
+const related = require("../services/importers/related");
+const webPrices = require("../services/catalogue/estimatorLive");
 const { details, rank } = require("../services/extraction/fields");
 router.post("/prescriptions/match", async (req, res) => {
   const row = z
@@ -323,8 +331,28 @@ router.post("/prescriptions/match", async (req, res) => {
       type: z.enum(["Medicine", "Supply"]).optional(),
     })
     .parse(req.body);
+  const readAs = row.name;
+  row.name = webPrices.cleanName(row.name) || row.name;
   const base = match(row);
-  res.json(await datasets.enrich(row, base).catch((e) => (console.error("[datasets]", e.message), base)));
+  const found = await datasets.enrich(row, base).catch((e) => (console.error("[datasets]", e.message), base));
+  const start = webPrices.closest(row, await related(found, row.name));
+  res.json({ ...start, name: row.name, readAs: readAs === row.name ? "" : readAs });
+});
+// Web price for a row the local records cannot price. Display only.
+const webLimit = rateLimit({ windowMs: 3600000, limit: 60, message: { error: "Live price search is receiving too many requests. Try again in a minute." } });
+router.post("/prescriptions/live", webLimit, async (req, res) => {
+  const row = z
+    .object({ name: z.string().trim().min(2).max(160), strength: z.string().max(80).default(""), form: z.string().max(40).default(""), type: z.enum(["Medicine", "Supply"]).default("Medicine") })
+    .parse(req.body);
+  row.name = webPrices.cleanName(row.name);
+  res.set("Cache-Control", "no-store");
+  if (!webPrices.enabled() || !ai.clean(row.name)) return res.json({ found: null, off: !webPrices.enabled() });
+  try {
+    res.json({ found: await webPrices.price(row) });
+  } catch (e) {
+    console.error("Estimator live price failed:", e.message);
+    res.json({ found: null, message: intelligence.failure(e) });
+  }
 });
 router.post("/prescriptions/estimate", async (req, res) => {
   const wanted = z

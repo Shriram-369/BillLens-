@@ -22,6 +22,7 @@ const choice = (x) => ({
   pack: x.pack || "",
   composition: x.composition || "",
   count: x.packQuantity || null,
+  priced: !!x.pricePaise,
   source: x.sourceName,
   date: x.sourceDate ? new Date(x.sourceDate).toISOString().slice(0, 10) : "",
 });
@@ -29,6 +30,7 @@ const choice = (x) => ({
 const labelled = (p) => ({ ...p, trust: /^(ja-|custom-)/.test(p.key) ? "Verified Official" : "Catalogue snapshot" });
 
 async function records(name) {
+  if (!ready()) return [];
   const first = norm(name).split(" ")[0];
   if (!first || first.length < 3) return [];
   const prefix = new RegExp("^" + escape(first) + "([^a-z]|$)");
@@ -134,4 +136,4 @@ async function estimate(id, quantity) {
     purpose: "",
   };
 }
-module.exports = { enrich, estimate, fits, exactName };
+module.exports = { enrich, estimate, fits, exactName, records, choice };

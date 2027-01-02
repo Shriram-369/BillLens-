@@ -1,3 +1,16 @@
+# Estimator: web fallback for every unpriced row
+
+- A name read with slashes is cleaned to its first readable part before any search. The row shows what was read.
+- A medicine with no written strength starts on a priced record of the same name, marked to check the strength.
+- Every row without a local price is looked up with the Tavily search and card parser Check Price uses, then by name alone if the first search finds nothing.
+
+# Estimator: auto-selection, unpriced records and price ranges
+
+- A supply row with priced local matches now starts on the closest one, marked "check the size and type". Medicine look-alikes are still only suggested.
+- A matched record with no price triggers the live web lookup, like a row with no match.
+- The live lookup uses the same cards and page prices as Check Price. Several listings show as a range labelled "Live web price", and the total becomes a range. Nothing is stored.
+- One test changed with this behaviour: a broad name such as "gloves" now selects a marked match instead of none.
+
 # Imported datasets in the estimator, AI notice, Tavily sources
 
 - The Prescription Cost Estimator also searches imported MedicalProduct and ReferencePrice records, official first. Choices are labelled Verified Official or Catalogue snapshot. A written brand is not swapped for a generic.
@@ -63,6 +76,14 @@ A new standalone English build with independent frontend and API folders. Refere
 - Separate guest Check Price, brand discovery, supplies, label and barcode reading, prescription estimates, comparison, dated data, product requests, local store search and optional Gemini enrichment.
 - Account dashboard, saved products, family and expenses, private audit history, settings, data export, deletion and operator imports.
 - A local installation script, lockfiles, MongoDB compose configuration, five synthetic PDFs and automated tests.
+
+## Prescription estimator: automatic prices
+
+- A priced row with no written count is priced as one pack ("1 pack assumed — edit qty").
+- A medicine with no local record under its written name is searched on Tavily automatically (one search per such row; only the name is sent; nothing is stored in the database). A page is used only when its title names the same brand, strength and form, so variants are not substituted.
+- Other products of the same brand are listed as "similar product" and are never selected automatically.
+- The web result is kept in this browser tab with the row. The re-price button searches again.
+- "PO" is shown as "Oral", and the Days box shows its full placeholder.
 
 ## Live results as product cards
 

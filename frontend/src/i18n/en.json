@@ -701,7 +701,6 @@
  "Compare prices & buy": "Compare prices & buy",
  "Key ingredients": "Key ingredients",
  "Uses": "Uses",
- "Precautions": "Precautions",
  "Cheapest listing": "Cheapest listing",
  "How to use": "How to use",
  "Confirm pack size, composition, and MRP on the pharmacy page or with a pharmacist.": "Confirm pack size, composition, and MRP on the pharmacy page or with a pharmacist.",
@@ -709,5 +708,14 @@
  "Checking line items...": "Checking line items...",
  "Preparing summary...": "Preparing summary...",
  "Drafting…": "Drafting…",
- "Saving…": "Saving…"
+ "1 pack assumed — edit qty": "1 pack assumed — edit qty",
+ "Oral": "Oral",
+ "Includes live web prices — confirm on the seller page.": "Includes live web prices — confirm on the seller page.",
+ "Pack size not stated — one pack shown": "Pack size not stated — one pack shown",
+ "{0} · similar product": "{0} · similar product",
+ "Similar names are listed. Choose one only if it is what was written.": "Similar names are listed. Choose one only if it is what was written.",
+ "Closest match selected — check the size and type.": "Closest match selected — check the size and type.",
+ "Price of one pack · pack sizes vary": "Price of one pack · pack sizes vary",
+ "Read as “{0}” — edit the name if that is wrong.": "Read as “{0}” — edit the name if that is wrong.",
+ "Strength not written — check which one was prescribed.": "Strength not written — check which one was prescribed."
 }
