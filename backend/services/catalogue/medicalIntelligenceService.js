@@ -132,17 +132,20 @@ async function tavilyLookup(typed, local, ask = ai.ask, get) {
   try {
     return { ...confirmed(query, local, items, pages), ...note };
   } catch (e) {
-    if (e.code !== "NO_MATCH" || !seen.length) throw e;
+    if (e.code !== "NO_MATCH") throw e;
+    var none = e;
   }
-  // Nothing passed the checks, but the pages do state prices: show them as such.
-  const prices = seen.map((s) => s.price);
+  // Nothing passed the checks: show the product pages themselves, unconfirmed.
+  const cards = tavily.cards(query, pages, seen);
+  if (!cards.length) throw none;
+  const prices = cards.filter((c) => c.pricePaise).map((c) => c.pricePaise / 100);
   return {
     ...EPHEMERAL,
     ...note,
     unconfirmed: true,
-    range: { low: Math.min(...prices), high: Math.max(...prices) },
-    mentions: seen,
-    sources: seen.map(({ title, url }) => ({ title, url })),
+    cards,
+    range: prices.length ? { low: Math.min(...prices), high: Math.max(...prices) } : null,
+    sources: cards.filter((c) => c.pricePaise).map((c) => ({ title: c.cleanTitle, url: c.url })),
     checkedAt: new Date().toISOString(),
   };
 }

@@ -24,8 +24,13 @@ export function plain(l) {
   // Nothing is said when the prescription gives no frequency.
   return { perDay, unit, text: how && how + food };
 }
+const packSize = (l) => l.choices?.find((c) => c.key === l.key)?.count || null;
+// "As needed" medicines without a count are priced as one pack.
+const assumedPack = (l) => l.asNeeded && !l.quantity;
 const quantityOf = (l) => {
+  if (l.type === "Lab/Test") return null;
   if (l.quantity) return l.quantity;
+  if (assumedPack(l)) return packSize(l) || 1;
   if (l.type === "Supply") return 1;
   const { perDay, unit } = plain(l);
   return unit && perDay && l.days ? Math.ceil(perDay * l.days) : null;
@@ -123,11 +128,11 @@ export default function Prescription() {
     setWorking(row.id);
     setError("");
     try {
-      const strength = (name.match(STRENGTH) || []).join(" + ");
+      const strength = (name.match(STRENGTH) || []).join(" + ") || row.strength || "";
       const found = await api("/prescriptions/match", { name, strength, form: row.form || "", dose: row.dose || "", type: change.type });
       setRows((current) => {
         const updated = current.map((r) =>
-          r.id === row.id ? { ...r, ...change, ...found, name, strength, draft: found.corrected || name, unclear: false, product: found.choices.find((c) => c.key === found.key)?.name } : r,
+          r.id === row.id ? { ...r, ...change, ...found, name, strength, draft: found.corrected || name, unclear: false, product: found.choices.find((c) => c.key === found.key)?.name, quantity: r.quantity } : r,
         );
         price(updated);
         return updated;
@@ -193,7 +198,8 @@ export default function Prescription() {
                 <tr>
                   <th>Item Name (editable)</th>
                   <th>Type</th>
-                  <th>Qty / Frequency</th>
+                  <th>Dosage / Duration</th>
+                  <th>Qty</th>
                   <th>Matched Reference</th>
                   <th>Estimated Price (₹)</th>
                   <th>Action</th>
@@ -201,8 +207,7 @@ export default function Prescription() {
               </thead>
               <tbody>
                 {rows.map((r) => {
-                  const p = plain(r),
-                    q = quantityOf(r),
+                  const q = quantityOf(r),
                     v = value(r),
                     label = r.name;
                   return (
@@ -214,14 +219,26 @@ export default function Prescription() {
                           onChange={(e) => setRows(rows.map((x) => (x.id === r.id ? { ...x, draft: e.target.value } : x)))}
                           onKeyDown={(e) => e.key === "Enter" && rematch(r)}
                         />
+                        {(r.strength || r.dosageForm) && <small>{[r.strength, r.dosageForm].filter(Boolean).join(" · ")}</small>}
+                        {r.composition && <small>{r.composition}{r.compositionSource === "inferred" ? " (inferred from the name)" : ""}</small>}
                         {r.corrected && <small>Spelling corrected</small>}
-                        {r.unclear && <span className="badge medium">Hard to read · check with pharmacist</span>}
+                        {(r.unclear || r.confidence === "low") && <span className="badge medium">Hard to read · check with pharmacist</span>}
                       </td>
                       <td data-label="Type">
-                        <select aria-label={"Type of " + label} value={r.type} onChange={(e) => rematch(r, { type: e.target.value })}>
+                        <select aria-label={"Type of " + label} value={r.type} onChange={(e) => (e.target.value === "Lab/Test" ? patch(r.id, { type: "Lab/Test", key: "" }) : rematch(r, { type: e.target.value }))}>
                           <option value="Medicine">Medicine</option>
                           <option value="Supply">Supply</option>
+                          <option value="Lab/Test">Lab/Test</option>
                         </select>
+                      </td>
+                      <td data-label="Dosage">
+                        {r.type === "Medicine" && (
+                          <div className="rx-dose">
+                            <input aria-label={"Frequency of " + label} placeholder="1-0-1 or BD" value={r.dose || r.frequency || ""} onChange={(e) => patch(r.id, { dose: e.target.value, frequency: e.target.value, timing: r.timing, asNeeded: /sos|prn/i.test(e.target.value), quantity: null })} />
+                            <input type="number" min="1" max="365" aria-label={"Days for " + label} placeholder="Days" value={r.days ?? ""} onChange={(e) => patch(r.id, { days: Math.min(365, Math.floor(+e.target.value)) || null, quantity: null })} />
+                          </div>
+                        )}
+                        {[r.timing, r.notes].filter(Boolean).length > 0 && <small>{[r.timing, r.notes].filter(Boolean).join(" · ")}</small>}
                       </td>
                       <td data-label="Qty">
                         <input
@@ -232,9 +249,9 @@ export default function Prescription() {
                           placeholder="Qty"
                           aria-label={"Quantity of " + label}
                           value={q ?? ""}
-                          onChange={(e) => patch(r.id, { quantity: Math.min(10000, Math.floor(+e.target.value)) || null })}
+                          onChange={(e) => patch(r.id, { quantity: Math.min(10000, Math.floor(+e.target.value)) || null, qtySource: "manual" })}
                         />
-                        {r.type !== "Supply" && p.text && <small>{p.text}{r.days ? ` for ${r.days} days` : ""}</small>}
+                        {assumedPack(r) ? <small>As needed — 1 pack assumed</small> : r.type === "Supply" && !r.quantity ? <small>1 assumed</small> : q && <small>{r.quantity && r.qtySource !== "calculated" ? (r.qtySource === "manual" ? "Entered by you" : "As written") : "Calculated"}</small>}
                       </td>
                       <td data-label="Reference">
                         <select
@@ -262,6 +279,9 @@ export default function Prescription() {
                           <>
                             <b>{money(v.amount)}</b>
                             <small>{v.note}</small>
+                            {packSize(r) > 1 && v.amount > 0 && (
+                              <small>{`Full packs: ${Math.ceil(q / packSize(r))} × ${packSize(r)}. Units used only: ${money(Math.round((v.amount * 100 * q) / (Math.ceil(q / packSize(r)) * packSize(r))) / 100)}`}</small>
+                            )}
                             {prices[r.id]?.trust && prices[r.id].generic != null && <small>{`Jan Aushadhi equivalent: ${text(money(prices[r.id].generic))}`}</small>}
                           </>
                         ) : v ? (
@@ -273,7 +293,7 @@ export default function Prescription() {
                       <td className="act">
                         <button type="button" className="secondary" disabled={working === r.id} onClick={() => rematch(r)}>
                           <RefreshCw aria-hidden="true" className={working === r.id ? "animate-spin" : ""} />
-                          Re-price
+                          <span className="sr-only">Re-price</span>
                         </button>
                         <button type="button" className="icon" aria-label={"Remove " + label} onClick={() => commit(rows.filter((x) => x.id !== r.id))}>
                           <Trash2 aria-hidden="true" />

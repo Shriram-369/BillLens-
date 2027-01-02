@@ -20,6 +20,8 @@ const choice = (x) => ({
   trustLevel: x.trustLevel,
   trust: LABEL(x.trustLevel),
   pack: x.pack || "",
+  composition: x.composition || "",
+  count: x.packQuantity || null,
   source: x.sourceName,
   date: x.sourceDate ? new Date(x.sourceDate).toISOString().slice(0, 10) : "",
 });

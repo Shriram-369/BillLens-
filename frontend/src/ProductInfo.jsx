@@ -5,7 +5,12 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, useApp, useLoad, money, form } from "./api";
 import { Bookmark, MapPin, ExternalLink } from "lucide-react";
-export function Research({ name }) {
+// The same page with tracking, "www" or a trailing slash is one link.
+const samePage = (url) => String(url).replace(/^https?:\/\/(www\.)?/i, "").replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase();
+
+// `shown` lists links already on the page. With price cards there, only other
+// reading pages are left to list, and nothing at all if there are none.
+export function Research({ name, shown, waiting }) {
   const { health, user } = useApp();
   const [state, set] = useState(null),
     [retry, again] = useState(0);
@@ -27,12 +32,18 @@ export function Research({ name }) {
         Showing BillLens records.
       </small>
     );
+  const listed = new Set((shown?.urls || []).map(samePage));
+  const sources = (state?.sources || []).filter((s) => !listed.has(samePage(s.url)) && !(shown?.cards && s.product));
+  if (waiting) return null;
+  if (shown?.cards && !sources.length && !state?.facts?.length) return null;
   return (
     <section className="stack">
       <h3>Additional sources</h3>
-      <div>
-        <SourceBadge live />
-      </div>
+      {!shown?.cards && (
+        <div>
+          <SourceBadge live />
+        </div>
+      )}
       {!state ? (
         <DynamicLoader mode="search" size="inline" />
       ) : (
@@ -45,7 +56,7 @@ export function Research({ name }) {
               </button>
             </small>
           )}
-          {state.sources?.map((s) => (
+          {sources.map((s) => (
             <div key={s.url}>
               <a className="link" href={s.url} target="_blank" rel="noopener noreferrer">
                 {s.title}
@@ -241,13 +252,13 @@ export function Candidates({ name }) {
     </div>
   );
 }
-export default function ProductInfo({ id, name, quantity, paid, unit }) {
+export default function ProductInfo({ id, name, quantity, paid, unit, shown, waiting }) {
   const { user, setUser, notify } = useApp();
   const { data: p, error } = useLoad(id ? "/products/" + id : null);
   if (!id)
     return (
       <div className="stack">
-        <Research name={name} />
+        <Research name={name} shown={shown} waiting={waiting} />
         <Nearby />
         <ReportProduct name={name} />
       </div>

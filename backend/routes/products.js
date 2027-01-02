@@ -196,10 +196,21 @@ router.post(
         continue;
       if (rx) {
         // The bundled catalogue still answers if the datasets cannot be searched.
-        const base = match(row);
+        const info = details(row);
+        const base = match({ ...row, type: row.type || info.type });
         const found = await datasets.enrich(row, base).catch((e) => (console.error("[datasets]", e.message), base));
         for (const p of found.choices) choices.set(p.key, p);
-        lines.push({ ...row, ...found });
+        const merged = { ...row, ...info, type: info.type || found.type, strength: info.strength };
+        // A strength such as "625" for a combination is not always in the name as "625mg".
+        if (merged.type === "Medicine" && !found.key) {
+          const amount = merged.strength.match(/\d+(\.\d+)?/)?.[0] || "";
+          const more = cat.search(`${info.displayName} ${amount}`, 8).filter((p) => p.name.toLowerCase().startsWith(info.displayName.toLowerCase()));
+          found.choices = [...found.choices, ...more.filter((p) => !found.choices.some((c) => c.key === p.key))];
+          for (const p of more) choices.set(p.key, p);
+        }
+        const ranked = merged.type === "Medicine" ? rank(merged, found, (k) => cat.all.get(k)) : {};
+        // Dose × days is the quantity; the name is shown without its strength.
+        lines.push({ ...merged, ...found, ...ranked, type: merged.type, quantity: info.prescribedQty, name: info.displayName, corrected: found.corrected && details({ ...row, name: found.corrected }).displayName });
         continue;
       }
       const hits = cat.search(name, 3),
@@ -229,6 +240,7 @@ router.post(
   },
 );
 // Re-reads one corrected name from the estimator table.
+const { details, rank } = require("../services/extraction/fields");
 router.post("/prescriptions/match", async (req, res) => {
   const row = z
     .object({

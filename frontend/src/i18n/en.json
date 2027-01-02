@@ -348,10 +348,6 @@
  "Checked {0}. Not saved by BillLens. Confirm the price on the pack and ask a doctor or pharmacist before switching.": "Checked {0}. Not saved by BillLens. Confirm the price on the pack and ask a doctor or pharmacist before switching.",
  "Google Search suggestions": "Google Search suggestions",
  "Check live web price": "Check live web price",
- "Unconfirmed web prices": "Unconfirmed web prices",
- "Unconfirmed live estimate": "Unconfirmed live estimate",
- "Live estimate — pack sizes vary": "Live estimate — pack sizes vary",
- "These prices were printed on the pages below, but BillLens could not match them to an exact strength and pack. Open a page and check before relying on a figure.": "These prices were printed on the pages below, but BillLens could not match them to an exact strength and pack. Open a page and check before relying on a figure.",
  "Checked {0}. Not saved by BillLens.": "Checked {0}. Not saved by BillLens.",
  "Live lookup result": "Live lookup result",
  "Catalogue result": "Catalogue result",
@@ -693,5 +689,13 @@
  "The listed lines do not add up to the printed subtotal.": "The listed lines do not add up to the printed subtotal.",
  "May I have a reconciled itemized statement?": "May I have a reconciled itemized statement?",
  "Line amounts plus tax less discounts differ from the printed bill. Additional adjustments may be missing.": "Line amounts plus tax less discounts differ from the printed bill. Additional adjustments may be missing.",
- "Synthetic teaching rate": "Synthetic teaching rate"
+ "Synthetic teaching rate": "Synthetic teaching rate",
+ "Live web prices": "Live web prices",
+ "Live web price": "Live web price",
+ "Buy on {0}": "Buy on {0}",
+ "View on {0}": "View on {0}",
+ "No clear price": "No clear price",
+ "Found {0} live listings · {1} (pack sizes vary)": "Found {0} live listings · {1} (pack sizes vary)",
+ "Found {0} live listings · {1} – {2} (pack sizes vary)": "Found {0} live listings · {1} – {2} (pack sizes vary)",
+ "Prices fetched from pharmacy listings — confirm pack size & MRP on seller page": "Prices fetched from pharmacy listings — confirm pack size & MRP on seller page"
 }

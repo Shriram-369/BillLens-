@@ -923,3 +923,44 @@ dialog.modal[open] { display: flex; flex-direction: column; }
 /* Notice under an upload box */
 .ai-note { display: grid; gap: .4rem; }
 .ai-note input { width: auto; margin-top: .25rem; }
+
+.rx-dose { display: flex; gap: 0.25rem; }
+.rx-dose input { min-width: 0; width: 6rem; }
+.rx-dose input + input { width: 4.5rem; }
+.rx-table small { display: block; }
+
+.rx-table { table-layout: auto; width: 100%; }
+.rx-table th, .rx-table td { padding-left: 0.5rem; padding-right: 0.5rem; }
+.rx-table td[data-label="Item"] input { width: 10rem; max-width: 100%; }
+.rx-table td[data-label="Reference"] select { min-width: 10rem; max-width: 14rem; }
+.rx-table input.qty { width: 4.5rem; }
+.rx-table .rx-dose input { width: 4.5rem; }
+.rx-table .rx-dose input + input { width: 3.5rem; }
+.rx-table td.act button { display: flex; margin-bottom: 0.25rem; }
+.table-card:has(.rx-table) { overflow-x: auto; }
+.rx-table td.act button { width: 2.25rem; justify-content: center; padding: 0.4rem; }
+.rx-table th, .rx-table td { padding-left: 0.35rem; padding-right: 0.35rem; }
+@media (min-width: 1024px) {
+  .audit-table.rx-table { min-width: 0; table-layout: fixed; }
+  .rx-table th, .rx-table td { white-space: normal; overflow-wrap: anywhere; }
+  .rx-table th:nth-child(1) { width: 18%; } .rx-table th:nth-child(2) { width: 12%; } .rx-table th:nth-child(3) { width: 17%; }
+  .rx-table th:nth-child(4) { width: 10%; } .rx-table th:nth-child(5) { width: 19%; } .rx-table th:nth-child(6) { width: 16%; } .rx-table th:nth-child(7) { width: 8%; }
+  .rx-table td select, .rx-table td[data-label="Reference"] select { width: 100%; min-width: 0; }
+  .rx-table td[data-label="Item"] input, .rx-table input.qty { width: 100%; }
+  .rx-table .rx-dose { flex-wrap: wrap; }
+}
+@media (min-width: 1024px) { .rx-table td:nth-child(n), .rx-table td:nth-child(n) select { min-width: 0; max-width: 100%; } .rx-table .act { white-space: normal; } }
+.rx-table .num, .rx-table .num small { white-space: normal; }
+
+/* Live pharmacy listings: one card per page, one column on a phone. */
+.price-range { margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--paper); font-weight: 600; font-size: 0.92rem; }
+.live-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 960px) { .live-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.live-grid > .live-card { display: grid; grid-template-rows: auto auto 1fr auto; gap: 0.6rem; margin: 0; }
+.live-card h3 { margin: 0; overflow-wrap: anywhere; }
+.live-card p { margin: 0.4rem 0 0; font-size: 0.88rem; overflow-wrap: anywhere; }
+.clamp-2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.live-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.live-foot b { font-size: 1.15rem; }
+.live-foot .secondary { display: inline-flex; gap: 0.3rem; margin-left: auto; }

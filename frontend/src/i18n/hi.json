@@ -348,10 +348,6 @@
  "Checked {0}. Not saved by BillLens. Confirm the price on the pack and ask a doctor or pharmacist before switching.": "{0} को देखा गया। BillLens ने सहेजा नहीं है। पैक पर कीमत पक्की करें और बदलने से पहले डॉक्टर या फ़ार्मासिस्ट से पूछें।",
  "Google Search suggestions": "Google खोज सुझाव",
  "Check live web price": "वेब पर मौजूदा कीमत देखें",
- "Unconfirmed web prices": "अपुष्ट वेब कीमतें",
- "Unconfirmed live estimate": "अपुष्ट लाइव अनुमान",
- "Live estimate — pack sizes vary": "लाइव अनुमान — पैक के आकार अलग-अलग हैं",
- "These prices were printed on the pages below, but BillLens could not match them to an exact strength and pack. Open a page and check before relying on a figure.": "ये कीमतें नीचे के पृष्ठों पर छपी हैं, पर BillLens इन्हें सटीक ताकत और पैक से नहीं मिला सका। भरोसा करने से पहले पृष्ठ खोलकर जाँचें।",
  "Checked {0}. Not saved by BillLens.": "{0} को देखा गया। BillLens ने सहेजा नहीं है।",
  "Live lookup result": "लाइव खोज का नतीजा",
  "Catalogue result": "सूची का नतीजा",
@@ -693,5 +689,13 @@
  "The listed lines do not add up to the printed subtotal.": "सूचीबद्ध पंक्तियों का जोड़ छपे उप-योग से नहीं मिलता।",
  "May I have a reconciled itemized statement?": "क्या मुझे मिलान किया हुआ मदवार विवरण मिल सकता है?",
  "Line amounts plus tax less discounts differ from the printed bill. Additional adjustments may be missing.": "पंक्तियों की राशि, कर और छूट मिलाकर छपे बिल से अलग है। कुछ और समायोजन छूटे हो सकते हैं।",
- "Synthetic teaching rate": "बनावटी डेमो दर"
+ "Synthetic teaching rate": "बनावटी डेमो दर",
+ "Live web prices": "लाइव वेब कीमतें",
+ "Live web price": "लाइव वेब कीमत",
+ "Buy on {0}": "{0} पर खरीदें",
+ "View on {0}": "{0} पर देखें",
+ "No clear price": "साफ़ कीमत नहीं",
+ "Found {0} live listings · {1} (pack sizes vary)": "{0} लाइव लिस्टिंग मिलीं · {1} (पैक के आकार अलग-अलग हैं)",
+ "Found {0} live listings · {1} – {2} (pack sizes vary)": "{0} लाइव लिस्टिंग मिलीं · {1} – {2} (पैक के आकार अलग-अलग हैं)",
+ "Prices fetched from pharmacy listings — confirm pack size & MRP on seller page": "कीमतें फ़ार्मेसी पृष्ठों से ली गई हैं — पैक का आकार और MRP विक्रेता के पृष्ठ पर पक्का करें"
 }

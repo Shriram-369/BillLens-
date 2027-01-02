@@ -30,6 +30,7 @@ function parseLine(line) {
     quantity: /^\d+$/.test(piped || "") ? +piped : count ? +count[1] : null,
     form: clean.match(FORM)?.[0].trim() || "",
     unclear: false,
+    rawText: text,
   };
 }
 
@@ -43,16 +44,16 @@ function withQuantity(row) {
 const str = z.string().max(160).nullish().transform((v) => v || "");
 const num = z.number().int().positive().max(10000).nullish().catch(null);
 const Rows = z.object({
-  medicines: z.array(z.object({ name: z.string().min(2).max(160), strength: str, form: str, dose: str, timing: str, days: num, quantity: num, unclear: z.boolean().catch(true) })).max(30),
+  medicines: z.array(z.object({ name: z.string().min(2).max(160), strength: str, form: str, dose: str, timing: str, days: num, quantity: num, unclear: z.boolean().catch(true), rawText: str, composition: str, compositionSource: z.enum(["printed", "inferred"]).nullish().catch(null), confidence: z.enum(["high", "medium", "low"]).catch("low"), notes: str, type: z.enum(["Medicine", "Supply", "Lab/Test"]).nullish().catch(null) })).max(30),
 });
 
 async function readWithVision(buffer) {
   const image = await sharp(buffer).rotate().resize({ width: 2200, height: 2200, fit: "inside", withoutEnlargement: true }).png().toBuffer();
   const reply = await ai.ask(
-    'This is a prescription, possibly handwritten. Return JSON {"medicines":[{"name","strength","form","dose","timing","days","quantity","unclear"}]}. List medicines and medical supplies (such as a cannula or gloves), not diagnoses or advice. Copy dose (such as 1-0-1) and timing as written. Use null for anything not written. Set unclear true if any part is hard to read. Ignore patient and doctor details.',
+    'This is a prescription, possibly handwritten. Return JSON {"medicines":[{"rawText","name","type","composition","compositionSource","strength","form","dose","timing","days","quantity","confidence","notes","unclear"}]}. List medicines and medical supplies (such as a cannula or gloves), not diagnoses or advice. rawText is the line exactly as written. type is Medicine, Supply or Lab/Test; pads, diapers, gloves, cannulas, razors and syringes are Supply. composition is the printed salts (compositionSource "printed"), or salts of an unambiguous brand (compositionSource "inferred"), else null. Copy dose (such as 1-0-1, BD or SOS) and timing as written; days is the duration in days; quantity only if written. notes holds special instructions or size. confidence is high, medium or low for handwriting. Use null for anything not written. Set unclear true if any part is hard to read. Ignore patient and doctor details.',
     { image, json: true },
   );
-  return Rows.parse(reply).medicines;
+  return Rows.parse(reply).medicines.map((m) => ({ ...m, unclear: m.unclear || m.confidence === "low" }));
 }
 
 module.exports = { parseLine, withQuantity, readWithVision, sameStrength };

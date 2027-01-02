@@ -15,7 +15,7 @@ const PHARMACIES = [
 
 // Catalogue records come first. The web is asked only when nothing current is
 // listed, or when the person asks for it.
-export default function LivePrices({ query, onBusy = () => {} }) {
+export default function LivePrices({ query, onBusy = () => {}, onLinks = () => {} }) {
   const [local, setLocal] = useState();
   const [snapshots, setSnapshots] = useState();
   const [live, setLive] = useState();
@@ -59,6 +59,10 @@ export default function LivePrices({ query, onBusy = () => {} }) {
   useEffect(() => {
     onBusy(!!busy);
   }, [busy]);
+  // The page below does not list again what is already linked here.
+  useEffect(() => {
+    onLinks({ urls: ((live?.unconfirmed ? live.cards : live?.sources) || []).map((x) => x.url), cards: live?.cards?.length || 0 });
+  }, [live]);
   // Catalogue records and web results are shown in separate cards, never mixed.
   return (
     <section className="stack">
@@ -116,7 +120,7 @@ export default function LivePrices({ query, onBusy = () => {} }) {
           )}
         </p>
       )}
-      {live?.unconfirmed && <Unconfirmed data={live} />}
+      {live?.unconfirmed && <Listings data={live} />}
       {live?.primary && (
         <Group data={live} live>
           <small>{`Checked ${text(live.checkedAt.slice(0, 10))}. Not saved by BillLens. Confirm the price on the pack and ask a doctor or pharmacist before switching.`}</small>
@@ -136,23 +140,46 @@ export default function LivePrices({ query, onBusy = () => {} }) {
 }
 
 // Prices read straight off listing pages: pack and strength were not checked.
-function Unconfirmed({ data }) {
-  const { low, high } = data.range;
+function Listings({ data }) {
+  const cards = data.cards || [];
+  const priced = cards.filter((c) => c.pricePaise);
+  const prices = priced.map((c) => c.pricePaise / 100);
+  const low = Math.min(...prices), high = Math.max(...prices);
   return (
-    <article aria-label="Unconfirmed web prices">
-      <span className="badge quality">Unconfirmed live estimate</span>
-      <h2>{low === high ? money(low) : money(low) + " – " + money(high)}</h2>
-      <p><b>Live estimate — pack sizes vary</b></p>
-      <p>These prices were printed on the pages below, but BillLens could not match them to an exact strength and pack. Open a page and check before relying on a figure.</p>
-      <ul>
-        {data.mentions.map((m) => (
-          <li key={m.url}>
-            <a className="link" href={m.url} target="_blank" rel="noreferrer">{m.title} ↗</a> · {money(m.price)}
-          </li>
+    <section aria-label="Live web prices" className="stack">
+      {priced.length > 1 && (
+        <p className="price-range">
+          {low === high
+            ? `Found ${cards.length} live listings · ${money(low)} (pack sizes vary)`
+            : `Found ${cards.length} live listings · ${money(low)} – ${money(high)} (pack sizes vary)`}
+        </p>
+      )}
+      <div className="live-grid">
+        {cards.map((c) => (
+          <article key={c.url} className="live-card">
+            <span className="badge medium normal-case justify-self-start">Live web price</span>
+            <h3 className="clamp-2" title={c.cleanTitle} data-no-translate>{c.cleanTitle}</h3>
+            <div>
+              {(c.packSize || c.dosageForm) && (
+                <span className="badge normal-case" data-no-translate>
+                  {[c.packSize, c.packSize.includes(c.dosageForm.toLowerCase().replace(/s$/, "")) ? "" : c.dosageForm].filter(Boolean).join(" ")}
+                </span>
+              )}
+              {c.details && <p className="clamp-2" data-no-translate>{c.details}</p>}
+            </div>
+            <div className="live-foot">
+              {c.displayPrice ? <b>{c.displayPrice}</b> : <small>No clear price</small>}
+              <a className="secondary" href={c.url} target="_blank" rel="noopener noreferrer">
+                <span>{c.canBuy ? `Buy on ${c.merchantName}` : `View on ${c.merchantName}`}</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </article>
         ))}
-      </ul>
+      </div>
+      <small>Prices fetched from pharmacy listings — confirm pack size & MRP on seller page</small>
       <small>{`Checked ${text(data.checkedAt.slice(0, 10))}. Not saved by BillLens.`}</small>
-    </article>
+    </section>
   );
 }
 

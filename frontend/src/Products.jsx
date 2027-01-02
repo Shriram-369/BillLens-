@@ -121,6 +121,7 @@ function Results({ query, input, change, run, hints }) {
     [kind, setKind] = useState(""),
     [sort, setSort] = useState(""),
     [looking, setLooking] = useState(false),
+    [shownLinks, setShownLinks] = useState(),
     [limit, setLimit] = useState(9);
   const { data, error } = useLoad("/products/search?q=" + encodeURIComponent(query));
   const unit = (p) => (p.price ? p.price : Infinity);
@@ -180,7 +181,7 @@ function Results({ query, input, change, run, hints }) {
           >{`Compare (${text(selected.length)}/3)`}</button>
         </div>
       )}
-      <LivePrices key={query} query={query} onBusy={setLooking} />
+      <LivePrices key={query} query={query} onBusy={setLooking} onLinks={setShownLinks} />
       {!data && !error && (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4" aria-hidden="true">
           {[0, 1, 2].map((i) => (
@@ -207,7 +208,7 @@ function Results({ query, input, change, run, hints }) {
           <article>
             <h2>{`No local match for “${text(query)}”`}</h2>
             <Queued key={"queued-" + query} query={query} />
-            <ProductInfo key={"info-" + query} name={query} />
+            <ProductInfo key={"info-" + query} name={query} shown={shownLinks} waiting={looking} />
           </article>
         ))}
     </div>

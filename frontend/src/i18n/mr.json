@@ -348,10 +348,6 @@
  "Checked {0}. Not saved by BillLens. Confirm the price on the pack and ask a doctor or pharmacist before switching.": "तपासले {0}. BillLens ने जतन केलेले नाही. पॅकवरील किंमत तपासा आणि बदलण्यापूर्वी डॉक्टर किंवा औषध विक्रेत्याला विचारा.",
  "Google Search suggestions": "Google शोध सूचना",
  "Check live web price": "सध्याची वेब किंमत तपासा",
- "Unconfirmed web prices": "खात्री न झालेल्या वेब किंमती",
- "Unconfirmed live estimate": "खात्री न झालेला थेट अंदाज",
- "Live estimate — pack sizes vary": "थेट अंदाज — पॅकचे आकार वेगळे असतात",
- "These prices were printed on the pages below, but BillLens could not match them to an exact strength and pack. Open a page and check before relying on a figure.": "या किंमती खालील पानांवर छापलेल्या आहेत, पण BillLens ला नेमकी क्षमता आणि पॅक जुळवता आले नाहीत. आकड्यावर अवलंबून राहण्यापूर्वी पान उघडून तपासा.",
  "Checked {0}. Not saved by BillLens.": "तपासले {0}. BillLens ने जतन केलेले नाही.",
  "Live lookup result": "थेट शोध निकाल",
  "Catalogue result": "यादीतील निकाल",
@@ -693,5 +689,13 @@
  "The listed lines do not add up to the printed subtotal.": "दिलेल्या ओळींची बेरीज छापील उप-बेरजेशी जुळत नाही.",
  "May I have a reconciled itemized statement?": "ताळमेळ केलेले, वस्तूनिहाय विवरण मिळेल का?",
  "Line amounts plus tax less discounts differ from the printed bill. Additional adjustments may be missing.": "ओळींच्या रकमा, कर आणि सूट मिळून छापील बिलाशी जुळत नाहीत. आणखी काही समायोजन दिलेले नसू शकते.",
- "Synthetic teaching rate": "कृत्रिम प्रात्यक्षिक दर"
+ "Synthetic teaching rate": "कृत्रिम प्रात्यक्षिक दर",
+ "Live web prices": "थेट वेब किंमती",
+ "Live web price": "थेट वेब किंमत",
+ "Buy on {0}": "{0} वर खरेदी करा",
+ "View on {0}": "{0} वर पहा",
+ "No clear price": "स्पष्ट किंमत नाही",
+ "Found {0} live listings · {1} (pack sizes vary)": "{0} थेट नोंदी सापडल्या · {1} (पॅकचे आकार वेगळे आहेत)",
+ "Found {0} live listings · {1} – {2} (pack sizes vary)": "{0} थेट नोंदी सापडल्या · {1} – {2} (पॅकचे आकार वेगळे आहेत)",
+ "Prices fetched from pharmacy listings — confirm pack size & MRP on seller page": "किंमती औषध दुकानांच्या पानांवरून घेतल्या आहेत — पॅकचा आकार आणि MRP विक्रेत्याच्या पानावर तपासा"
 }

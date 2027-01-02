@@ -2,6 +2,7 @@
 // Gemini call reads them, and every value is checked against the page text.
 // Nothing here is stored or cached.
 const { z } = require("../../utils/lib");
+const { card, normalizeUrl, isProductPage } = require("./tavilyCards");
 
 const DOMAINS = ["1mg.com", "pharmeasy.in", "netmeds.com", "apollopharmacy.in", "janaushadhi.gov.in"];
 const allowed = (url) => {
@@ -49,14 +50,15 @@ async function request(options, get) {
 function usable(query, results) {
   // Long pages start with menus, so the part sent on begins near the product name.
   const word = query.toLowerCase().split(/[^a-z0-9]+/).find((w) => w.length > 2) || "";
+  const seen = new Set();
   return results
-    .filter((r) => allowed(r.url))
+    .filter((r) => allowed(r.url) && !seen.has(normalizeUrl(r.url)) && seen.add(normalizeUrl(r.url)))
     .slice(0, 5)
     .map((r) => {
       const raw = String(r.raw_content || "");
       const at = word ? raw.toLowerCase().indexOf(word) : -1;
       const body = [r.content, raw.slice(Math.max(0, at - 300))].filter(Boolean).join("\n");
-      return { title: r.title || "Source", url: r.url, text: (r.title + "\n" + body).slice(0, 8000), raw };
+      return { title: r.title || "Source", url: r.url, content: r.content || "", text: (r.title + "\n" + body).slice(0, 8000), raw };
     });
 }
 
@@ -73,6 +75,8 @@ async function sources(name, get = fetch) {
       return {
         title: r.title || "Source",
         url: r.url,
+        // Pharmacy product pages belong in the price cards, not in the reading list.
+        product: isProductPage(r.url),
         domain: new URL(r.url).hostname.replace(/^www\./, ""),
         snippet: snippet.length > 220 ? snippet.slice(0, 217).trimEnd() + "…" : snippet,
       };
@@ -158,6 +162,16 @@ function mentions(query, pages) {
   return out;
 }
 
+// One card for each product page about what was searched. A price is put on a
+// card only when the page's title names the whole search (see mentions).
+function cards(query, pages, seen) {
+  const word = flat(query).split(/[^a-z0-9]+/).find((w) => w.length > 2 && !GENERIC.test(w)) || "";
+  const prices = new Map(seen.map((s) => [s.url, s.price]));
+  return pages
+    .filter((p) => isProductPage(p.url) && (prices.has(p.url) || (word && flat(p.title).includes(word))))
+    .map((p) => card(p, prices.get(p.url)));
+}
+
 async function read(query, ask, get) {
   const pages = await search(query, get);
   if (!pages.length) return { items: [], pages, seen: [] };
@@ -170,7 +184,7 @@ async function read(query, ask, get) {
   } catch (e) {
     console.error("[Tavily] page reader failed:", e.status || "", e.message);
     // The pages can still be quoted, unconfirmed, without the reader.
-    if (seen.length) return { items: [], pages, seen };
+    if (cards(query, pages, seen).length) return { items: [], pages, seen };
     throw Object.assign(e, { service: "reader" });
   }
   const offered = (Array.isArray(reply?.items) ? reply.items : []).slice(0, 8);
@@ -183,4 +197,4 @@ async function read(query, ask, get) {
   return { items, pages, seen };
 }
 
-module.exports = { read, search, sources, verify, mentions, DOMAINS };
+module.exports = { read, search, sources, verify, mentions, cards, DOMAINS };

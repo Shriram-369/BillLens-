@@ -64,6 +64,12 @@ A new standalone English build with independent frontend and API folders. Refere
 - Account dashboard, saved products, family and expenses, private audit history, settings, data export, deletion and operator imports.
 - A local installation script, lockfiles, MongoDB compose configuration, five synthetic PDFs and automated tests.
 
+## Live results as product cards
+
+- When a Check Price search has no confirmed live price, each pharmacy product page is one card: cleaned name, pack or form, short summary, price if the page's title matches the whole search, and a link to the seller. The same link never appears twice.
+- "Additional sources" then lists only non-product reading pages, and is hidden when there are none. A confirmed price result still uses the comparison table.
+- Card prices are read from page text and are not checked for strength or pack size. Titles, pack and summary come from simple text rules and can be imperfect on unusual listings.
+
 ## Typo tolerance, fuller Marathi/Hindi, scanned-page viewer
 
 - **Spelling in imported datasets.** Check Price shows "Showing results for …" (or "Did you mean …" when several names are equally close). The Prescription Cost Estimator offers the respelt records but never selects one. Words of 4–6 letters allow one slip, longer words two. The word list is held in memory and refreshed every 10 minutes, so a newly imported name can take that long to be suggested.
