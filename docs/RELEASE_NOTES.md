@@ -64,6 +64,12 @@ A new standalone English build with independent frontend and API folders. Refere
 - Account dashboard, saved products, family and expenses, private audit history, settings, data export, deletion and operator imports.
 - A local installation script, lockfiles, MongoDB compose configuration, five synthetic PDFs and automated tests.
 
+## Typo tolerance, fuller Marathi/Hindi, scanned-page viewer
+
+- **Spelling in imported datasets.** Check Price shows "Showing results for …" (or "Did you mean …" when several names are equally close). The Prescription Cost Estimator offers the respelt records but never selects one. Words of 4–6 letters allow one slip, longer words two. The word list is held in memory and refreshed every 10 minutes, so a newly imported name can take that long to be suggested.
+- **Languages.** Patient-facing screens are translated, including sentences with numbers, placeholders and screen-reader labels. Not translated: account and admin pages, medicine and hospital names, source names, your documents' text, and the clarification letter sent to the hospital (English by design). Wording to have checked: [TRANSLATION_REVIEW.md](TRANSLATION_REVIEW.md).
+- **Scanned pages.** When a line cannot be located on the page, the viewer opens on that page with the matched line pinned at the top. Zoom is 100–300%.
+
 ## Boundaries
 
 The local parser targets clear English itemized tables. It can miss lines in irregular layouts, merged cells, damaged or encrypted PDFs and handwriting. A failed bill requires another upload. OCR rectangles apply to supported image originals. The app does not infer patient eligibility. Government schemes, benchmarks and active ingredients have different scopes. Match dates, strengths and units carefully. Reference coverage is partial and price observations age. Product questions and external research depend on available sources.

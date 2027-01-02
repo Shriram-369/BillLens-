@@ -1,3 +1,4 @@
+import { text } from "./i18n/text";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, money } from "./api";
@@ -43,7 +44,8 @@ export default function LivePrices({ query, onBusy = () => {} }) {
         const imported = await api("/products/snapshots?q=" + encodeURIComponent(query)).catch(() => null);
         if (!on) return;
         setSnapshots(imported);
-        if (group.needsLive && !imported?.results.length) await lookup(() => on);
+        // A respelt match is a guess, so the web is still asked about the typed name.
+        if (group.needsLive && (!imported?.results.length || imported.corrected)) await lookup(() => on);
         else setBusy("");
       } catch {
         if (on) {
@@ -60,12 +62,25 @@ export default function LivePrices({ query, onBusy = () => {} }) {
   // Catalogue records and web results are shown in separate cards, never mixed.
   return (
     <section className="stack">
+      {snapshots?.corrected && (
+        <p role="status" className="warn">
+          {`Showing results for “${snapshots.corrected}” instead of “${snapshots.typed}”. Check that this is the medicine you meant.`}
+        </p>
+      )}
+      {snapshots?.didYouMean?.length > 0 && (
+        <p role="status" className="notice">
+          <span>Did you mean one of these?</span>{" "}
+          {snapshots.didYouMean.map((q) => (
+            <Link key={q} className="link mr-3" data-no-translate to={"/check-price/results?q=" + encodeURIComponent(q)}>{q}</Link>
+          ))}
+        </p>
+      )}
       {snapshots?.results.length > 0 && (
         <article>
           <h3>Imported price lists</h3>
           {[...snapshots.results, ...snapshots.generics.map((g) => ({ ...g, generic: true }))].map((r) => (
             <p key={r.key + (r.generic ? "g" : "")}>
-              <b>{r.name}</b> · {money(r.mrp)} {r.pack && "for " + r.pack}
+              <b>{r.name}</b> · {money(r.mrp)} {r.pack && `for ${r.pack}`}
               <br />
               <small>{r.generic && "Jan Aushadhi generic equivalent · "}{r.trustLevel === "verified_official" ? (r.ceiling ? "Official ceiling price" : "Official list") : r.trustLevel === "secondary_compiled" ? "Compiled list, not cross-checked" : "Catalogue snapshot (dated)"} · {r.source} · {r.date}</small>
             </p>
@@ -92,10 +107,10 @@ export default function LivePrices({ query, onBusy = () => {} }) {
           </div>
         </div>
       )}
-      {(live?.corrected || local?.suggestion) && (
+      {(live?.corrected || (local?.suggestion && local.suggestion.toLowerCase() !== snapshots?.corrected)) && (
         <p role="status" className="notice">
           {live?.corrected ? (
-            <>Showing web results for <b>{live.corrected}</b> (you typed “{live.typed}”). Check this is the medicine you meant. <Link className="link" to={"/check-price/results?q=" + encodeURIComponent(live.corrected)}>See BillLens records for {live.corrected}</Link></>
+            <>Showing web results for <b>{live.corrected}</b>{` (you typed “${text(live.typed)}”). Check this is the medicine you meant. `}<Link className="link" to={"/check-price/results?q=" + encodeURIComponent(live.corrected)}>{`See BillLens records for ${text(live.corrected)}`}</Link></>
           ) : (
             <>Did you mean <Link className="link" to={"/check-price/results?q=" + encodeURIComponent(local.suggestion)}>{local.suggestion}</Link>?</>
           )}
@@ -104,7 +119,7 @@ export default function LivePrices({ query, onBusy = () => {} }) {
       {live?.unconfirmed && <Unconfirmed data={live} />}
       {live?.primary && (
         <Group data={live} live>
-          <small>Checked {live.checkedAt.slice(0, 10)}. Not saved by BillLens. Confirm the price on the pack and ask a doctor or pharmacist before switching.</small>
+          <small>{`Checked ${text(live.checkedAt.slice(0, 10))}. Not saved by BillLens. Confirm the price on the pack and ask a doctor or pharmacist before switching.`}</small>
           <ul>{live.sources.map((s, i) => <li key={i}><a className="link" href={s.url} target="_blank" rel="noreferrer">{s.title}</a></li>)}</ul>
           {live.suggestions && <iframe title="Google Search suggestions" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={'<base target="_blank">' + live.suggestions} style={{ width: "100%", height: 70, border: 0 }} />}
         </Group>
@@ -136,7 +151,7 @@ function Unconfirmed({ data }) {
           </li>
         ))}
       </ul>
-      <small>Checked {data.checkedAt.slice(0, 10)}. Not saved by BillLens.</small>
+      <small>{`Checked ${text(data.checkedAt.slice(0, 10))}. Not saved by BillLens.`}</small>
     </article>
   );
 }

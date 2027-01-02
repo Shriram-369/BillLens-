@@ -1,3 +1,4 @@
+import { text } from "./i18n/text";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Check, FileText } from "lucide-react";
@@ -55,8 +56,7 @@ export default function Processing({ url, id }) {
         </h2>
         {files.length > 0 && (
           <p>
-            {files.length} file{files.length > 1 ? "s" : ""} uploaded
-          </p>
+            {files.length > 1 ? `${files.length} files uploaded` : `${files.length} file uploaded`}</p>
         )}
       </div>
       {files.length > 0 && (

@@ -1,3 +1,4 @@
+import { text } from "./i18n/text";
 import { Fragment, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, ShieldCheck } from "lucide-react";
@@ -68,10 +69,10 @@ function Details({ r, a, open }) {
         <p>
           {item.quantity ?? "?"} × {inr(item.rate)} = {inr(item.total)}
           {ref && ` · Reference ${inr(ref.price)} (${scheme(ref.source)}${ref.date ? ", " + ref.date : ""})`}
-          {item.source && <span className="block break-words">Bill line: {item.source}</span>}
+          {item.source && <span className="block break-words">{`Bill line: ${text(item.source)}`}</span>}
         </p>
       )}
-      {r.note && <p>Data quality: {r.note}</p>}
+      {r.note && <p>{`Data quality: ${text(r.note)}`}</p>}
       <div className="actions">
         <button type="button" className="secondary" onClick={() => open(finding || plainRow(item))}>
           Full evidence
@@ -135,24 +136,20 @@ export default function Findings({ a }) {
           <select aria-label="Category" value={cat} onChange={(e) => setCat(e.target.value)}>
             <option value="">All categories</option>
             {[...new Set(all.map((r) => r.category))].map((x) => (
-              <option key={x}>{x}</option>
+              <option key={x} value={x}>{x}</option>
             ))}
           </select>
         </div>
       </div>
       {!a.findings.length && filter === "items" && (
-        <p role="status" className="p-4">
-          No discrepancies found in this bill.
-          {unpriced > 0 && ` ${unpriced} of ${a.items.length} lines had no reference price, so their rates were not compared.`}
+        <p role="status" className="p-4">{`No discrepancies found in this bill.${text(unpriced > 0 && ` ${unpriced} of ${a.items.length} lines had no reference price, so their rates were not compared.`)}`}
         </p>
       )}
       {!a.findings.length && filter === "all" ? (
         <div className="empty">
           <ShieldCheck aria-hidden="true" />
           <h3>No discrepancies found in this bill</h3>
-          <p>
-            The completed checks raised nothing.
-            {unpriced > 0 && ` ${unpriced} of ${a.items.length} lines had no reference price, so their rates were not compared.`}
+          <p>{`The completed checks raised nothing.${text(unpriced > 0 && ` ${unpriced} of ${a.items.length} lines had no reference price, so their rates were not compared.`)}`}
           </p>
         </div>
       ) : rows.length ? (

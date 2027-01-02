@@ -1,3 +1,4 @@
+import { text } from "./i18n/text";
 import { useEffect, useState } from "react";
 import { Camera, FileText, UploadCloud, X } from "lucide-react";
 
@@ -69,7 +70,7 @@ export function FileRow({ file, onRemove, children }) {
       <Thumb file={file} />
       <span className="min-w-0 break-all">
         <b>{file.name}</b>
-        <small>{(file.size / 1048576).toFixed(2)} MB</small>
+        <small>{`${text((file.size / 1048576).toFixed(2))} MB`}</small>
       </span>
       <span className="ml-auto flex items-center gap-2">
         {onRemove && (

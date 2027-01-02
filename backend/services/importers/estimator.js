@@ -5,6 +5,7 @@ const mongoose = require("mongoose");
 const { Product, Rate } = require("../../models/models");
 const cat = require("../catalogue/catalogue");
 const { sameStrength } = require("../catalogue/match");
+const { corrections } = require("./vocabulary");
 
 const RANK = { verified_official: 0, secondary_compiled: 1, community_snapshot: 2 };
 const LABEL = (trust) => (trust === "verified_official" ? "Verified Official" : "Catalogue snapshot");
@@ -56,14 +57,14 @@ function fits(row, name, x) {
 const bare = (s) => norm(s).replace(/(\d) (mg|mcg|ml|g)\b/g, "$1$2").split(" ").filter((w) => !/^(tablets?|capsules?|ip|bp|strip)$/.test(w)).join(" ").replace(/(\d)(mg|mcg)\b/g, "$1");
 const exactName = (name, x) => bare(x.name) === bare(name);
 
-async function enrich(row, found, load = records) {
+async function enrich(row, found, load = records, respell = load === records ? corrections : async () => []) {
   found.choices = found.choices.map(labelled);
   if (found.type !== "Medicine" || (load === records && !ready())) return found;
   const name = cat.fixSpelling(row.name);
   const hits = (await load(name))
     .filter((x) => fits(row, name, x))
     .sort((a, b) => RANK[a.trustLevel] - RANK[b.trustLevel] || exactName(name, b) - exactName(name, a) || a.name.length - b.name.length);
-  if (!hits.length) return found;
+  if (!hits.length) return found.key ? found : misspelt(row, found, name, load, respell);
   // Room for both kinds, so a long run of one cannot hide the other.
   const official = hits.filter((x) => x.trustLevel === "verified_official").slice(0, 4),
     others = hits.filter((x) => x.trustLevel !== "verified_official").slice(0, 4);
@@ -81,6 +82,25 @@ async function enrich(row, found, load = records) {
     if (picked && !keep) key = "db:" + picked.key;
   }
   return { ...found, key, choices };
+}
+
+// A misspelt name: records under the closest spellings are offered, never chosen.
+async function misspelt(row, found, name, load, respell) {
+  const q = norm(name);
+  if (cat.search(q, 3).some((p) => cat.wordsMatch(q, p, true))) return found;
+  const options = await respell(q).catch((e) => (console.error("[spelling]", e.message), []));
+  const offered = [], spellings = [];
+  for (const option of options) {
+    const hits = (await load(option))
+      .filter((x) => fits(row, option, x))
+      .sort((a, b) => RANK[a.trustLevel] - RANK[b.trustLevel] || a.name.length - b.name.length);
+    if (!hits.length) continue;
+    offered.push(...hits.slice(0, 3).map(choice));
+    spellings.push(option);
+  }
+  if (!offered.length) return found;
+  const listed = new Set(offered.map((c) => c.key));
+  return { ...found, key: "", choices: [...offered, ...found.choices.filter((c) => !listed.has(c.key))], suggestion: spellings.join(" / ") };
 }
 
 // Cost of a chosen dataset record, with the Jan Aushadhi price for the same composition.

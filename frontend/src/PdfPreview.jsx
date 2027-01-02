@@ -1,3 +1,4 @@
+import { text } from "./i18n/text";
 import { useEffect, useRef, useState } from "react";
 import { Download, X } from "lucide-react";
 import { api, download, money, useApp } from "./api";
@@ -38,9 +39,7 @@ export default function PdfPreview({ a, url, close }) {
             <br />
             {[h.patient, h.number, h.date].filter(Boolean).join(" / ")}
           </p>
-          <p>
-            Total billed {money(h.total)} · {a.items.length} items · {a.findings.length} flagged · Potential overcharge
-            (unconfirmed) {money(potential(a))}
+          <p>{`Total billed ${text(money(h.total))} · ${text(a.items.length)} items · ${text(a.findings.length)} flagged · Potential overcharge (unconfirmed) ${text(money(potential(a)))}`}
           </p>
           <h4>Findings</h4>
           {!a.findings.length && <p>No discrepancies found by the completed checks.</p>}

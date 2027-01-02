@@ -1,3 +1,4 @@
+import { text } from "./i18n/text";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { RefreshCw, Trash2 } from "lucide-react";
@@ -18,7 +19,7 @@ export function plain(l) {
   const times = parts.map((n, i) => n && `${n === 0.5 ? "half" : n} in the ${parts.length === 3 && i === 2 ? "night" : WHEN[i]}`).filter(Boolean);
   const how = /sos/i.test(l.timing) ? "Take only when needed, as your doctor advised"
     : times.length ? `Take ${list(times)}`
-    : perDay ? (code === "HS" ? "Take once at bedtime" : `Take ${perDay} time${perDay > 1 ? "s" : ""} a day`)
+    : perDay ? (code === "HS" ? "Take once at bedtime" : perDay > 1 ? `Take ${perDay} times a day` : "Take once a day")
     : "";
   // Nothing is said when the prescription gives no frequency.
   return { perDay, unit, text: how && how + food };
@@ -183,8 +184,7 @@ export default function Prescription() {
             <small>Total Estimated Cost</small>
             <strong className="tabular-nums">{counted.length ? money(total) : "Not available"}</strong>
             <small>
-              {counted.length} of {rows.length} items priced · {unpriced} unpriced
-              {counted.some((v) => v.old) && " · includes old listed prices"}
+              {`${text(counted.length)} of ${text(rows.length)} items priced · ${text(unpriced)} unpriced${text(counted.some((v) => v.old) && " · includes old listed prices")}`}
             </small>
           </section>
           <div className="table-card">
@@ -219,8 +219,8 @@ export default function Prescription() {
                       </td>
                       <td data-label="Type">
                         <select aria-label={"Type of " + label} value={r.type} onChange={(e) => rematch(r, { type: e.target.value })}>
-                          <option>Medicine</option>
-                          <option>Supply</option>
+                          <option value="Medicine">Medicine</option>
+                          <option value="Supply">Supply</option>
                         </select>
                       </td>
                       <td data-label="Qty">
@@ -252,7 +252,7 @@ export default function Prescription() {
                             {r.choices.find((c) => c.key === r.key).trust}
                           </span>
                         )}
-                        {!r.key && r.suggestion && <small>Looks like {r.suggestion}? Choose it only if that is what was written.</small>}
+                        {!r.key && r.suggestion && <small>{`Looks like ${text(r.suggestion)}? Choose it only if that is what was written.`}</small>}
                         {!r.key && !r.choices.length && (
                           <Link className="link" target="_blank" rel="noopener noreferrer" to={"/check-price/results?q=" + encodeURIComponent(r.draft)}>Search prices</Link>
                         )}
@@ -262,10 +262,10 @@ export default function Prescription() {
                           <>
                             <b>{money(v.amount)}</b>
                             <small>{v.note}</small>
-                            {prices[r.id]?.trust && prices[r.id].generic != null && <small>Jan Aushadhi equivalent: {money(prices[r.id].generic)}</small>}
+                            {prices[r.id]?.trust && prices[r.id].generic != null && <small>{`Jan Aushadhi equivalent: ${text(money(prices[r.id].generic))}`}</small>}
                           </>
                         ) : v ? (
-                          <small>{money(v.amount)} a pack · add quantity</small>
+                          <small>{`${text(money(v.amount))} a pack · add quantity`}</small>
                         ) : (
                           <small>{r.key ? "No reference price" : "Not priced"}</small>
                         )}

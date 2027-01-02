@@ -1,3 +1,4 @@
+import { text } from "./i18n/text";
 import DocumentViewer from "./DocumentViewer";
 import { Translated } from "./i18n";
 import { useEffect, useRef, useState } from "react";
@@ -149,9 +150,7 @@ export default function EvidenceDrawer({ a, row: f, close }) {
             <h3>Evidence</h3>
             {i?.source && <p className="break-words">{i.source}</p>}
             {url && (
-              <button type="button" className="link" onClick={() => view(true)}>
-                View original · page {i.page} ↗
-              </button>
+              <button type="button" className="link" onClick={() => view(true)}>{`View original · page ${text(i.page)} ↗`}</button>
             )}
             {file && !url && <small>The original file has expired.</small>}
             {viewing && (
@@ -160,7 +159,7 @@ export default function EvidenceDrawer({ a, row: f, close }) {
             {f.type === "Supporting record missing" &&
               a.documents
                 .filter((x) => ["diagnostic", "prescription", "discharge"].includes(x.type))
-                .map((x) => <small key={x.id}>Checked {x.filename}</small>)}
+                .map((x) => <small key={x.id}>{`Checked ${text(x.filename)}`}</small>)}
           </section>
         )}
         {purpose && <p>{purpose}</p>}
@@ -190,10 +189,7 @@ export default function EvidenceDrawer({ a, row: f, close }) {
         <details>
           <summary>How this was checked</summary>
           <p>
-            {f.type} · {f.source || "Uploaded billing records and rule checks"}. Confidence is an
-            estimate of the check, separate from priority. Uploaded evidence cannot establish
-            medical necessity or prove a service was omitted.
-          </p>
+            {`${text(f.type)} · ${text(f.source || "Uploaded billing records and rule checks")}. Confidence is an estimate of the check, separate from priority. Uploaded evidence cannot establish medical necessity or prove a service was omitted.`}</p>
         </details>
         <Link className="link" to={"/audit/" + a.sessionId + "/review"}>
           Correct extracted information

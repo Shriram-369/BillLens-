@@ -1,3 +1,4 @@
+import { text } from "./i18n/text";
 import { Translated, useLang } from "./i18n";
 import Review from "./Review";
 import DropZone, { FileRow } from "./Upload";
@@ -201,9 +202,7 @@ function Letter({ a, url }) {
       <h2>Clarification letter</h2>
       {wanted && missing && (
         <div className="warn" role="status">
-          {wanted.name} is not in this draft. Keep it ticked and choose Rebuild from selection to
-          add it. Rebuilding replaces your edits.
-        </div>
+          {`${text(wanted.name)} is not in this draft. Keep it ticked and choose Rebuild from selection to add it. Rebuilding replaces your edits.`}</div>
       )}
       {a.findings.map((f) => (
         <label key={f.id}>
@@ -379,9 +378,7 @@ export default function Audit() {
           <Summary a={a} />
           {(a.warnings.filter((w) => !/Used local table|check uncertain text/.test(w)).length > 0 || a.summary.notes?.length > 0) && (
             <details className="quality-notes">
-              <summary>
-                Data quality notes ({new Set(a.warnings.filter((w) => !/Used local table|check uncertain text/.test(w))).size + (a.summary.notes?.length || 0)}) · not counted as findings
-              </summary>
+              <summary>{`Data quality notes (${text(new Set(a.warnings.filter((w) => !/Used local table|check uncertain text/.test(w))).size + (a.summary.notes?.length || 0))}) · not counted as findings`}</summary>
               <ul>
                 {[...new Set(a.warnings.filter((w) => !/Used local table|check uncertain text/.test(w)))].map((w) => (
                   <li key={w}>{w}</li>
@@ -410,21 +407,15 @@ export default function Audit() {
           {visuals && <Charts audit={a} />}
           <article>
             <h3>Bill reconciliation</h3>
-            <p>
-              Extracted subtotal {money(a.summary.subtotal)} · Discount{" "}
-              {money(h.discount)} · Tax {money(h.tax)} · Calculated{" "}
-              {money(a.summary.expected)} · Balance {money(a.summary.balance)}
+            <p>{`Extracted subtotal ${text(money(a.summary.subtotal))} · Discount ${text(money(h.discount))} · Tax ${text(money(h.tax))} · Calculated ${text(money(a.summary.expected))} · Balance ${text(money(a.summary.balance))}`}
             </p>
             {a.summary.estimate != null && (
               <details>
-                <summary>
-                  Estimate {money(a.summary.estimate)} · Change{" "}
-                  {h.total != null ? money(h.total - a.summary.estimate) : "—"}{" "}
-                  {h.total != null &&
+                <summary>{`Estimate ${text(money(a.summary.estimate))} · Change ${text(h.total != null ? money(h.total - a.summary.estimate) : "—")} ${text(h.total != null &&
                     a.summary.estimate > 0 &&
                     " (" +
                       ((h.total / a.summary.estimate - 1) * 100).toFixed(1) +
-                      "%)"}
+                      "%)")}`}
                 </summary>
                 {a.summary.changes.map((x) => (
                   <div className="row py-2" key={x.name}>

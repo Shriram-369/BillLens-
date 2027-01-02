@@ -1,3 +1,4 @@
+import { text } from "./i18n/text";
 import DynamicLoader from "./components/common/DynamicLoader";
 import SourceBadge from "./SourceBadge";
 import { useEffect, useState } from "react";
@@ -135,19 +136,15 @@ export function Nearby({ offers = [] }) {
         .map((o) => (
           <div key={o.key}>
             <b>
-              {o.name} · {money(o.price)} for {o.count} {o.unit}
+              {`${text(o.name)} · ${text(money(o.price))} for ${text(o.count)} ${text(o.unit)}`}
             </b>
             <small>
-              {o.pin} · {o.source} · {o.date} · Confirm availability
-            </small>
+              {`${text(o.pin)} · ${text(o.source)} · ${text(o.date)} · Confirm availability`}</small>
           </div>
         ))}
       {data && (
         <>
-          <small>
-            Directory dated {data.date}. Approximate PIN distances. Call to
-            confirm stock.
-          </small>
+          <small>{`Directory dated ${text(data.date)}. Approximate PIN distances. Call to confirm stock.`}</small>
           {!data.stores.length && <p>No listed outlet found here.</p>}
           {data.stores.slice(0, 5).map((s) => (
             <div key={s.code}>
@@ -163,8 +160,7 @@ export function Nearby({ offers = [] }) {
                 className="link"
                 target="_blank"
                 rel="noreferrer"
-              >
-                Directions {s.km != null && " · ~" + s.km + " km"}
+              >{`Directions ${text(s.km != null && " · ~" + s.km + " km")}`}
               </a>
             </div>
           ))}
@@ -211,8 +207,8 @@ export function ProductCard({ p, children }) {
       </div>
       <small>
         {p.kind} · {p.source}
-          {p.historicalPrice && <><br />Old listed price ₹{p.historicalPrice.toFixed(2)} per pack. Undated, so not used in comparisons.</>}
-          {p.ingredientGuides?.map((g) => <span key={g.name} style={{ display: "block" }}><br /><b>{g.name} (ingredient information, not specific to this product)</b><br />Uses: {[].concat(g.uses || []).join(" ")}<br />Side effects: {[].concat(g.sideEffects || []).join(" ")}<br />Warnings: {[].concat(g.warnings || []).join(" ")}</span>)}
+          {p.historicalPrice && <><br />{`Old listed price ₹${text(p.historicalPrice.toFixed(2))} per pack. Undated, so not used in comparisons.`}</>}
+          {p.ingredientGuides?.map((g) => <span key={g.name} style={{ display: "block" }}><br /><b>{`${text(g.name)} (ingredient information, not specific to this product)`}</b><br />{`Uses: ${text([].concat(g.uses || []).join(" "))}`}<br />{`Side effects: ${text([].concat(g.sideEffects || []).join(" "))}`}<br />{`Warnings: ${text([].concat(g.warnings || []).join(" "))}`}</span>)}
       </small>
       <Link
         className="hover:underline grow"
@@ -313,11 +309,7 @@ export default function ProductInfo({ id, name, quantity, paid, unit }) {
           </p>
         )}
         {p.price && (
-          <div className="notice">
-            Listed pack price {money(p.price)}{" "}
-            {p.count > 1 ? " · " + money(p.price / p.count) + " each" : ""} ·
-            Stock unknown
-          </div>
+          <div className="notice">{`Listed pack price ${text(money(p.price))} ${text(p.count > 1 ? " · " + money(p.price / p.count) + " each" : "")} · Stock unknown`}</div>
         )}
       </div>
       {info && (
@@ -338,11 +330,7 @@ export default function ProductInfo({ id, name, quantity, paid, unit }) {
                 </div>
               ),
           )}
-          <small>
-            BillLens ingredient guide · {info.genericName}. Check the exact
-            product label and ask a pharmacist or doctor before changing
-            treatment.
-          </small>
+          <small>{`BillLens ingredient guide · ${text(info.genericName)}. Check the exact product label and ask a pharmacist or doctor before changing treatment.`}</small>
         </div>
       )}
       {options.length > 0 && (
@@ -372,11 +360,9 @@ export default function ProductInfo({ id, name, quantity, paid, unit }) {
                 </small>
                 {cost != null && (
                   <p>
-                    {money(cost)} for {Math.ceil(quantity / x.count)} pack(s)
-                    covering {quantity} {billedUnit}(s){" "}
-                    {cost < paid
+                    {`${text(money(cost))} for ${text(Math.ceil(quantity / x.count))} pack(s) covering ${text(quantity)} ${text(billedUnit)}(s) ${text(cost < paid
                       ? " · " + money(paid - cost) + " below the billed amount"
-                      : ""}
+                      : "")}`}
                     {x.key !== p.key && x.product !== p.key && (
                       <small>
                         Related formulation only. Ask a pharmacist to confirm
@@ -419,14 +405,10 @@ export default function ProductInfo({ id, name, quantity, paid, unit }) {
         <details>
           <summary>Regulatory records and ceilings</summary>
           {p.ceilings.map((x) => (
-            <p key={x.no}>
-              NPPA snapshot · {x.order} · {x.inForce} · {money(x.ceiling)} per{" "}
-              {x.unit} before GST
-            </p>
+            <p key={x.no}>{`NPPA snapshot · ${text(x.order)} · ${text(x.inForce)} · ${text(money(x.ceiling))} per ${text(x.unit)} before GST`}</p>
           ))}
           {p.usa.map((x) => (
-            <p key={x[0] + x[1]}>
-              US formulation record · {x[4]} · {x[2]} {x[0]} · {x[8]}
+            <p key={x[0] + x[1]}>{`US formulation record · ${text(x[4])} · ${text(x[2])} ${text(x[0])} · ${text(x[8])}`}
             </p>
           ))}
           <p>

@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import mr from "./mr.json";
 import hi from "./hi.json";
 import { api } from "../api";
+import { createTranslator } from "./match";
 
 const DICTIONARIES = { mr, hi };
 const listeners = new Set();
@@ -10,25 +11,46 @@ const subscribe = (f) => (listeners.add(f), () => listeners.delete(f));
 export const useLang = () => useSyncExternalStore(subscribe, () => lang);
 
 // Labels are keyed by their English text and swapped in place, so no request is needed.
+const translators = { mr: createTranslator(mr), hi: createTranslator(hi) };
+const ATTRIBUTES = ["placeholder", "aria-label", "title", "alt", "data-label"];
+const SKIP = "script, style, [data-no-translate]";
 const seen = new WeakMap();
+// Returns what to show, remembering the English so the language can change again.
+function swap(target, slot, current) {
+  let slots = seen.get(target);
+  if (!slots) seen.set(target, (slots = {}));
+  const record = slots[slot];
+  const english = record && current === record.shown ? record.english : current;
+  const shown = translators[lang]?.(english) ?? english;
+  slots[slot] = { english, shown };
+  return shown;
+}
 function label(node) {
-  if (node.parentElement?.closest("textarea, input, script, style, [data-no-translate]")) return;
-  const record = seen.get(node);
-  const english = record && node.nodeValue === record.shown ? record.english : node.nodeValue;
-  const word = english.trim();
-  const found = DICTIONARIES[lang]?.[word];
-  const shown = found ? english.replace(word, found) : english;
+  // A text box holds the person's own writing.
+  if (node.parentElement?.closest("textarea, " + SKIP)) return;
+  const shown = swap(node, "text", node.nodeValue);
   if (shown !== node.nodeValue) node.nodeValue = shown;
-  seen.set(node, { english, shown });
+}
+function attributes(element, names = ATTRIBUTES) {
+  if (element.closest(SKIP)) return;
+  for (const name of names) {
+    const value = element.getAttribute(name);
+    if (value === null) continue;
+    const shown = swap(element, name, value);
+    if (shown !== value) element.setAttribute(name, shown);
+  }
 }
 function walk(root) {
   if (root.nodeType === 3) return label(root);
-  const nodes = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  while (nodes.nextNode()) label(nodes.currentNode);
+  if (root.nodeType !== 1) return;
+  attributes(root);
+  const nodes = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  while (nodes.nextNode()) nodes.currentNode.nodeType === 3 ? label(nodes.currentNode) : attributes(nodes.currentNode);
 }
 new MutationObserver((changes) => {
-  for (const c of changes) c.type === "characterData" ? label(c.target) : c.addedNodes.forEach(walk);
-}).observe(document.body, { subtree: true, childList: true, characterData: true });
+  for (const c of changes)
+    c.type === "characterData" ? label(c.target) : c.type === "attributes" ? attributes(c.target, [c.attributeName]) : c.addedNodes.forEach(walk);
+}).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRIBUTES });
 
 export function setLang(next) {
   lang = next;

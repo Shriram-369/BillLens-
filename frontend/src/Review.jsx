@@ -1,3 +1,4 @@
+import { text } from "./i18n/text";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Trash2 } from "lucide-react";
@@ -112,7 +113,7 @@ export default function Review({ a, url, onRun, onReread }) {
                 {label}
                 <select name={k} defaultValue={a.header[k]}>
                   <option value="">Unknown</option>
-                  {options.map((x) => <option key={x}>{x}</option>)}
+                  {options.map((x) => <option key={x} value={x}>{x}</option>)}
                 </select>
               </label>
             ))}
@@ -131,7 +132,7 @@ export default function Review({ a, url, onRun, onReread }) {
                   <span>{label}</span>
                   {k === "category" ? (
                     <select value={r.category} onChange={(e) => patch(i, { category: e.target.value })}>
-                      {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                      {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
                   ) : NUMERIC.includes(k) ? (
                     <input className="rv-num" type="number" step="any" value={r[k] ?? ""} onChange={(e) => patch(i, { [k]: e.target.value === "" ? null : +e.target.value })} />
@@ -147,7 +148,7 @@ export default function Review({ a, url, onRun, onReread }) {
               <button type="button" className="rv-trash" aria-label={"Remove " + (r.name || "line " + (i + 1))} onClick={() => set(items.filter((_, j) => i !== j))}>
                 <Trash2 size={18} aria-hidden="true" />
               </button>
-              {mismatch(r) && <small>Qty × Rate is {money(r.quantity * r.rate)}, not {money(r.total)}.</small>}
+              {mismatch(r) && <small>{`Qty × Rate is ${text(money(r.quantity * r.rate))}, not ${text(money(r.total))}.`}</small>}
               {r.uncertain && !r.confirmed && <small>Read from a photo. Compare with the original, then tick Verified.</small>}
             </div>
           ))}

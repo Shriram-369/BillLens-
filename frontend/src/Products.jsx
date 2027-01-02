@@ -1,3 +1,4 @@
+import { text } from "./i18n/text";
 import LivePrices from "./LivePrices";
 import DropZone, { FileRow } from "./Upload";
 import AiConsent, { consentHeader, useConsent } from "./AiConsent";
@@ -151,7 +152,7 @@ function Results({ query, input, change, run, hints }) {
       </Link>
       <SearchBar input={input} change={change} run={run} busy={looking || (!data && !error)} hints={hints} />
       <div className="row">
-        <h1>Results for “{query}”</h1>
+        <h1>{`Results for “${text(query)}”`}</h1>
         <div className="flex gap-2">
           <select aria-label="Filter results" value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="">All results</option>
@@ -176,9 +177,7 @@ function Results({ query, input, change, run, hints }) {
             className="btn"
             disabled={selected.length < 2}
             onClick={() => nav("/check-price/compare?" + selected.map((k) => "id=" + k).join("&"))}
-          >
-            Compare ({selected.length}/3)
-          </button>
+          >{`Compare (${text(selected.length)}/3)`}</button>
         </div>
       )}
       <LivePrices key={query} query={query} onBusy={setLooking} />
@@ -195,10 +194,10 @@ function Results({ query, input, change, run, hints }) {
             <h2>Catalogue matches</h2>
             {!shown.length && <p role="status">No results match this filter.</p>}
             {grid(single.slice(0, limit))}
-            {single.length > limit && <button type="button" className="secondary" onClick={() => setLimit(limit + 9)}>Show more ({single.length - limit})</button>}
+            {single.length > limit && <button type="button" className="secondary" onClick={() => setLimit(limit + 9)}>{`Show more (${text(single.length - limit)})`}</button>}
             {combined.length > 0 && (
               <details>
-                <summary>Combination medicines containing this ({combined.length})</summary>
+                <summary>{`Combination medicines containing this (${text(combined.length)})`}</summary>
                 {grid(combined.slice(0, limit))}
                 {combined.length > limit && <button type="button" className="secondary" onClick={() => setLimit(limit + 9)}>Show more</button>}
               </details>
@@ -206,7 +205,7 @@ function Results({ query, input, change, run, hints }) {
           </>
         ) : (
           <article>
-            <h2>No local match for “{query}”</h2>
+            <h2>{`No local match for “${text(query)}”`}</h2>
             <Queued key={"queued-" + query} query={query} />
             <ProductInfo key={"info-" + query} name={query} />
           </article>

@@ -1,3 +1,4 @@
+import { text } from "./i18n/text";
 import {
   BarChart,
   Bar,
@@ -105,18 +106,13 @@ export default function Charts({ audit: a }) {
         <article>
           <div className="row">
             <h3>Hospital charge vs. reference · per unit</h3>
-            <small>
-              Indicative difference {money(a.summary.indicative)} · no
-              guaranteed refund
-            </small>
+            <small>{`Indicative difference ${text(money(a.summary.indicative))} · no guaranteed refund`}</small>
           </div>
           <Bars rows={prices} compare />
         </article>
       )}
       <small>
-        {a.summary.unpriced} lines without comparable prices. Missing benchmarks
-        are excluded from risk counts.
-      </small>
+        {`${text(a.summary.unpriced)} lines without comparable prices. Missing benchmarks are excluded from risk counts.`}</small>
     </>
   );
 }
