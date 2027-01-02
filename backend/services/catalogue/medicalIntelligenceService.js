@@ -56,6 +56,8 @@ function spelling(query) {
 }
 
 function localGroup(query) {
+  // "PCM" is shorthand for paracetamol, not a brand to group by.
+  query = String(query).replace(/\bpcm\b/gi, "Paracetamol");
   const wanted = String(query).toLowerCase().trim();
   // The brand the person typed comes first; otherwise the best catalogue match.
   const first =

@@ -33,6 +33,17 @@ with sync_playwright() as p:
     page.get_by_role('button', name='Ask', exact=True).click()
     page.get_by_text('Bill summary',exact=True).wait_for()
     results = page.url
+    page.get_by_role('button', name='मराठी').click(); page.wait_for_timeout(400)
+    print('LANG marathi', page.get_by_text('तपासणी निकाल').count() > 0)
+    page.get_by_role('button', name='EN', exact=True).click(); page.wait_for_timeout(300)
+    page.locator('tbody tr', has_text='CBC').first.click()
+    page.locator('.detail-row button.secondary').click()
+    page.get_by_role('button', name='View original').click()
+    page.locator('.viewer-page img').wait_for(); page.wait_for_timeout(800)
+    print('VIEW highlight', page.locator('.viewer-mark').count(), page.get_by_text('could not be located').count())
+    page.screenshot(path='/tmp/viewer.png')
+    page.get_by_role('button', name='Close viewer').click()
+    page.get_by_role('button', name='Close details').click()
     page.goto(results.replace('/results','/review'))
     page.get_by_text('Calculated Subtotal').wait_for()
     for w,h in ((1366,800),(375,812)):

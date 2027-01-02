@@ -71,7 +71,7 @@ function report(res, a, draft) {
         "    Potential overcharge (unconfirmed) " +
         fmt(a.summary.overcharge),
     );
-    for (const w of a.warnings) p(w);
+    for (const w of a.warnings.filter((w) => !/Used local table|check uncertain text/.test(w))) p(w);
     heading("Charges and references");
     for (const i of a.items) {
       if (pdf.y > 718) {

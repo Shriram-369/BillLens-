@@ -116,12 +116,31 @@ function Results({ query, input, change, run, hints }) {
   const [selected, pick] = useState([]),
     [kind, setKind] = useState(""),
     [sort, setSort] = useState(""),
-    [looking, setLooking] = useState(false);
+    [looking, setLooking] = useState(false),
+    [limit, setLimit] = useState(9);
   const { data, error } = useLoad("/products/search?q=" + encodeURIComponent(query));
   const unit = (p) => (p.price ? p.price : Infinity);
   const shown = (data || [])
     .filter((p) => !kind || (kind === "priced" ? p.price : p.kind === kind))
     .sort((x, y) => (sort === "price" ? unit(x) - unit(y) : sort === "name" ? x.name.localeCompare(y.name) : 0));
+  const single = shown.filter((p) => !p.combination),
+    combined = shown.filter((p) => p.combination);
+  const grid = (list) => (
+    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {list.map((p) => (
+        <ProductCard key={p.key} p={p}>
+          {p.exact && <span className="badge quality">{p.key.startsWith("ja-") ? "Exact match · Jan Aushadhi" : "Exact match"}</span>}
+          <button
+            className="link"
+            disabled={selected.length >= 3 && !selected.includes(p.key)}
+            onClick={() => pick(selected.includes(p.key) ? selected.filter((k) => k !== p.key) : [...selected, p.key])}
+          >
+            {selected.includes(p.key) ? "✓ Selected" : "+ Compare"}
+          </button>
+        </ProductCard>
+      ))}
+    </div>
+  );
   return (
     <div className="stack max-w-5xl mx-auto">
       <Link to="/check-price" className="link justify-self-start">
@@ -172,19 +191,15 @@ function Results({ query, input, change, run, hints }) {
           <>
             <h2>Catalogue matches</h2>
             {!shown.length && <p role="status">No results match this filter.</p>}
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {shown.map((p) => (
-                <ProductCard key={p.key} p={p}>
-                  <button
-                    className="link"
-                    disabled={selected.length >= 3 && !selected.includes(p.key)}
-                    onClick={() => pick(selected.includes(p.key) ? selected.filter((k) => k !== p.key) : [...selected, p.key])}
-                  >
-                    {selected.includes(p.key) ? "✓ Selected" : "+ Compare"}
-                  </button>
-                </ProductCard>
-              ))}
-            </div>
+            {grid(single.slice(0, limit))}
+            {single.length > limit && <button type="button" className="secondary" onClick={() => setLimit(limit + 9)}>Show more ({single.length - limit})</button>}
+            {combined.length > 0 && (
+              <details>
+                <summary>Combination medicines containing this ({combined.length})</summary>
+                {grid(combined.slice(0, limit))}
+                {combined.length > limit && <button type="button" className="secondary" onClick={() => setLimit(limit + 9)}>Show more</button>}
+              </details>
+            )}
           </>
         ) : (
           <article>

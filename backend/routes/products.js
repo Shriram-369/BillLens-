@@ -20,11 +20,25 @@ router.get("/products/snapshots", async (req, res) => {
 router.get("/products/alternatives", (req, res) =>
   res.json(intelligence.localGroup(text.max(120).parse(req.query.q))),
 );
-router.get(["/products/search", "/products/suggest"], (req, res) =>
-  res.json(
-    cat.search(text.parse(req.query.q), req.path.endsWith("suggest") ? 7 : 36),
-  ),
-);
+router.get(["/products/search", "/products/suggest"], (req, res) => {
+  const q = text.parse(req.query.q);
+  if (req.path.endsWith("suggest")) return res.json(cat.search(q, 7));
+  // Same-composition products lead the one result list, Jan Aushadhi first.
+  const group = require("../services/catalogue/medicalIntelligenceService").localGroup(q);
+  const perUnit = (p) => (p.price || p.historicalPrice || 1e9) / (p.count || 1);
+  const jan = (p) => String(p.key).startsWith("ja-");
+  const exact = [group.primary, ...(group.alternatives || [])]
+    .map((x) => x && cat.all.get(x.key))
+    .filter(Boolean)
+    .sort((a, b) => jan(b) - jan(a) || perUnit(a) - perUnit(b))
+    .map((p) => ({ ...p, exact: true }));
+  const seen = new Set(exact.map((p) => p.key));
+  const rest = cat.search(q, 36).filter((p) => !seen.has(p.key)).map((p) => ({
+    ...p,
+    combination: exact.length > 0 && /\+| and /i.test(p.composition || p.name) && !/\+| and /i.test(q),
+  }));
+  res.json([...exact, ...rest]);
+});
 router.post(["/products/identify", "/products/barcode"], (req, res) =>
   res.json(cat.search(text.parse(req.body.q))),
 );

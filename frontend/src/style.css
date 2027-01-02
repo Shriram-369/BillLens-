@@ -902,3 +902,13 @@ dialog.modal[open] { display: flex; flex-direction: column; }
 .sheet h3, .sheet h4 { color: #08776e; margin: 0.8rem 0 0.4rem; }
 .sheet th { background: #f1f5f9; }
 .sheet td, .sheet th { padding: 0.45rem; }
+
+.lang { display: inline-flex; border: 1px solid rgb(148 163 184 / 0.4); border-radius: 0.5rem; overflow: hidden; }
+.lang button { padding: 0.25rem 0.5rem; font-size: 0.8rem; }
+.lang button[aria-pressed="true"] { background: #0f766e; color: #fff; }
+.viewer { width: min(56rem, 96vw); max-height: 92vh; margin: auto; padding: 0 0.75rem 0.75rem; border-radius: 0.75rem; overflow: auto; background: #fff; color: #102a43; }
+.viewer::backdrop { background: rgb(0 0 0 / 0.6); }
+.viewer-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.5rem 0; background: #fff; }
+.viewer-page { position: relative; }
+.viewer-page img { display: block; width: 100%; }
+.viewer-mark { position: absolute; background: rgb(250 204 21 / 0.35); border: 2px solid #d97706; border-radius: 3px; }

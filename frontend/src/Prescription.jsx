@@ -49,16 +49,35 @@ function Reading({ file }) {
   );
 }
 
+// Kept for this tab only, so leaving the page does not lose edited rows.
+const STORE = "billlens.prescription";
+const restore = () => {
+  try {
+    return JSON.parse(sessionStorage.getItem(STORE)) || null;
+  } catch {
+    return null;
+  }
+};
+
 export default function Prescription() {
-  const [file, setFile] = useState(null),
+  const [saved] = useState(restore);
+  const [file, setFile] = useState(saved ? { name: saved.name } : null),
     [busy, setBusy] = useState(false),
-    [data, setData] = useState(),
-    [rows, setRows] = useState([]),
+    [data, setData] = useState(saved?.data),
+    [rows, setRows] = useState(saved?.rows || []),
     [prices, setPrices] = useState({}),
     [working, setWorking] = useState(null),
     [error, setError] = useState("");
   const latest = useRef(0),
-    next = useRef(0);
+    next = useRef(Math.max(-1, ...(saved?.rows || []).map((r) => r.id)) + 1);
+  useEffect(() => {
+    try {
+      if (data) sessionStorage.setItem(STORE, JSON.stringify({ name: file?.name, data: { method: data.method }, rows }));
+      else sessionStorage.removeItem(STORE);
+    } catch {
+      // Private browsing can block storage; the page still works.
+    }
+  }, [data, rows]);
 
   // Every row is priced for its quantity, or for one unit when none is known.
   const price = (current) => {
@@ -74,6 +93,10 @@ export default function Prescription() {
     price(current);
   };
   const patch = (id, change) => commit(rows.map((r) => (r.id === id ? { ...r, ...change } : r)));
+
+  useEffect(() => {
+    if (saved) price(saved.rows);
+  }, []);
 
   async function scan([f]) {
     setFile(f);
@@ -138,13 +161,13 @@ export default function Prescription() {
   return (
     <div className="stack">
       <div className="reading">
-        <Thumb file={file} />
+        {file instanceof Blob && <Thumb file={file} />}
         <span className="grow min-w-0">
           <b className="block break-all">{file.name}</b>
           <small>{data.method}</small>
         </span>
         <button type="button" className="secondary" onClick={() => { setData(undefined); setFile(null); commit([]); }}>
-          Upload another
+          Clear / Start Over
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
@@ -222,7 +245,7 @@ export default function Prescription() {
                         </select>
                         {!r.key && r.suggestion && <small>Looks like {r.suggestion}? Choose it only if that is what was written.</small>}
                         {!r.key && !r.choices.length && (
-                          <Link className="link" to={"/check-price/results?q=" + encodeURIComponent(r.draft)}>Search prices</Link>
+                          <Link className="link" target="_blank" rel="noopener noreferrer" to={"/check-price/results?q=" + encodeURIComponent(r.draft)}>Search prices</Link>
                         )}
                       </td>
                       <td data-label="Price" className="num">

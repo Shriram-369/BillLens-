@@ -116,7 +116,6 @@ export default function LivePrices({ query, onBusy = () => {} }) {
           </button>
         </div>
       )}
-      {local?.primary && <Group data={local} />}
     </section>
   );
 }
@@ -128,6 +127,7 @@ function Unconfirmed({ data }) {
     <article aria-label="Unconfirmed web prices">
       <span className="badge quality">Unconfirmed live estimate</span>
       <h2>{low === high ? money(low) : money(low) + " – " + money(high)}</h2>
+      <p><b>Live estimate — pack sizes vary</b></p>
       <p>These prices were printed on the pages below, but BillLens could not match them to an exact strength and pack. Open a page and check before relying on a figure.</p>
       <ul>
         {data.mentions.map((m) => (

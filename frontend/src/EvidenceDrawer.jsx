@@ -1,3 +1,5 @@
+import DocumentViewer from "./DocumentViewer";
+import { Translated } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { X, Mail } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -22,34 +24,11 @@ function Facts({ rows }) {
   );
 }
 
-function Highlight({ box, url }) {
-  const [size, set] = useState();
-  return (
-    <div className="relative mt-3">
-      <img
-        alt="Processed bill with this line highlighted"
-        src={url + "?processed=1"}
-        onLoad={(e) => set([e.target.naturalWidth, e.target.naturalHeight])}
-      />
-      {size && (
-        <span
-          className="absolute border-2 border-amber-500 bg-amber-300/25"
-          style={{
-            left: (100 * box.x0) / size[0] + "%",
-            top: (100 * box.y0) / size[1] + "%",
-            width: (100 * (box.x1 - box.x0)) / size[0] + "%",
-            height: (100 * (box.y1 - box.y0)) / size[1] + "%",
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
 export default function EvidenceDrawer({ a, row: f, close }) {
   const ref = useRef(null),
     nav = useNavigate(),
     { health } = useApp();
+  const [viewing, view] = useState(false);
   const i = a.items.find((x) => x.id === f.itemId);
   const flagged = !!f.risk;
   useEffect(() => {
@@ -111,9 +90,9 @@ export default function EvidenceDrawer({ a, row: f, close }) {
       </header>
       <div className="drawer-body stack">
         <section className="callout">
-          <h3>In plain English</h3>
+          <h3>Summary</h3>
           <p>
-            {[...new Set((f.reasons || [f]).map((r) => r.why.replace(/\.?$/, ".")))].join(" ")}
+            <Translated text={[...new Set((f.reasons || [f]).map((r) => r.why.replace(/\.?$/, ".")))].join(" ")} />
           </p>
         </section>
         <div className={"grid gap-3" + (rate ? " sm:grid-cols-2" : "")}>
@@ -170,13 +149,13 @@ export default function EvidenceDrawer({ a, row: f, close }) {
             <h3>Evidence</h3>
             {i?.source && <p className="break-words">{i.source}</p>}
             {url && (
-              <a className="link" href={url + "#page=" + i.page} target="_blank" rel="noreferrer">
+              <button type="button" className="link" onClick={() => view(true)}>
                 View original · page {i.page} ↗
-              </a>
+              </button>
             )}
             {file && !url && <small>The original file has expired.</small>}
-            {i?.box && url && !file.filename.toLowerCase().endsWith(".pdf") && (
-              <Highlight url={url} box={i.box} />
+            {viewing && (
+              <DocumentViewer url={url} item={i} isPdf={file.filename.toLowerCase().endsWith(".pdf")} endpoint={"/audits/" + a.sessionId + "/items/" + i.id + "/page"} close={() => view(false)} />
             )}
             {f.type === "Supporting record missing" &&
               a.documents

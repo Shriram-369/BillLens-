@@ -1,3 +1,4 @@
+import { Translated, useLang } from "./i18n";
 import Review from "./Review";
 import DropZone, { FileRow } from "./Upload";
 import Processing from "./Processing";
@@ -138,6 +139,16 @@ function Upload() {
     </div>
   );
 }
+function Translation({ text }) {
+  const lang = useLang();
+  if (lang === "en" || !text) return null;
+  return (
+    <section className="callout">
+      <p data-no-translate>{lang === "mr" ? "वाचण्यासाठी भाषांतर. पाठवायचे पत्र इंग्रजीत आहे." : "पढ़ने के लिए अनुवाद। भेजने वाला पत्र अंग्रेज़ी में है।"}</p>
+      <Translated text={text} />
+    </section>
+  );
+}
 function Letter({ a, url }) {
   const [draft, set] = useState(a.letter),
     [ids, select] = useState(a.findings.map((f) => f.id)),
@@ -216,6 +227,7 @@ function Letter({ a, url }) {
           </button>
         )}
       </div>
+        <Translation text={draft} />
       <textarea
         ref={box}
         rows="16"
@@ -361,13 +373,13 @@ export default function Audit() {
             </div>
           </div>
           <Summary a={a} />
-          {(a.warnings.length > 0 || a.summary.notes?.length > 0) && (
+          {(a.warnings.filter((w) => !/Used local table|check uncertain text/.test(w)).length > 0 || a.summary.notes?.length > 0) && (
             <details className="quality-notes">
               <summary>
-                Data quality notes ({new Set(a.warnings).size + (a.summary.notes?.length || 0)}) · not counted as findings
+                Data quality notes ({new Set(a.warnings.filter((w) => !/Used local table|check uncertain text/.test(w))).size + (a.summary.notes?.length || 0)}) · not counted as findings
               </summary>
               <ul>
-                {[...new Set(a.warnings)].map((w) => (
+                {[...new Set(a.warnings.filter((w) => !/Used local table|check uncertain text/.test(w)))].map((w) => (
                   <li key={w}>{w}</li>
                 ))}
                 {a.summary.notes?.map((n, i) => (

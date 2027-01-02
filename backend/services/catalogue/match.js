@@ -5,7 +5,7 @@ const cat = require("./catalogue");
 
 const STRENGTH = /\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu|%)(?![a-z])/gi;
 const SUPPLY =
-  /\b(cannula|venflon|catheter|syringe|needle|gloves?|gauze|bandage|cotton|surgical tape|mask|razor|blade|fixator|suture|iv set|infusion set|urine bag|swab|diaper|underpad|thermometer|glucometer|oximeter|nebuli[sz]er|monitor|walker|wheelchair|implant|stent|lens|support|belt|dressing|plaster|apron)\b/i;
+  /\b(cannula|venflon|catheter|syringe|needle|gloves?|gauze|bandage|cotton|surgical tape|mask|razor|blade|fixator|suture|iv set|infusion set|urine bag|swab|diapers?|under[ -]?pads?|sanitary pads?|wipes|bed ?pan|urine pot|ryle'?s tube|electrodes?|caps? surgical|shoe covers?|thermometer|glucometer|oximeter|nebuli[sz]er|monitor|walker|wheelchair|implant|stent|lens|support|belt|dressing|plaster|apron)\b/i;
 const DOSED = /\b(tab(let)?|cap(sule)?|syp|syrup|inj(ection)?|oint(ment)?|drops?|cream|gel)\b/i;
 
 const kindOf = (row) => {

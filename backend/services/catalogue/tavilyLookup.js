@@ -115,9 +115,12 @@ function mentions(query, pages) {
   const out = [];
   for (const p of pages) {
     const title = flat(p.title);
-    if (!words.every((w) => new RegExp(`(?<![a-z0-9])${escape(w)}(?![a-z])`).test(title))) continue;
+    // "Under pad" also matches "Underpads"; other names must appear word for word.
+    const joined = words.join("");
+    const whole = words.every((w) => new RegExp(`(?<![a-z0-9])${escape(w)}s?(?![a-z])`).test(title));
+    if (!whole && !(words.length > 1 && joined.length > 5 && title.replace(/[^a-z0-9]/g, "").includes(joined))) continue;
     const text = flat(p.raw || p.text);
-    const anchor = text.indexOf(words[0]);
+    const anchor = Math.max(text.indexOf(words[0]), text.indexOf(joined));
     if (anchor < 0) continue;
     const near = text.slice(anchor, anchor + 1500);
     for (const m of near.matchAll(/(?:₹|\bmrp\b|\brs\.?(?=\s*\d))\s*[*:]*\s*(?:₹|rs\.?)?\s*(\d+(?:\.\d+)?)/g)) {
@@ -137,6 +140,8 @@ async function read(query, ask, get) {
   const pages = await search(query, get);
   if (!pages.length) return { items: [], pages, seen: [] };
   const seen = mentions(query, pages);
+  if (process.env.NODE_ENV !== "production")
+    console.log("[Tavily]", { query, resultCount: pages.length, titles: pages.map((p) => p.title) });
   let reply;
   try {
     reply = await ask(PROMPT(query, pages), { extract: true });

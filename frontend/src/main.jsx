@@ -1,3 +1,4 @@
+import { LanguageSwitcher } from "./i18n";
 import React, { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -326,6 +327,7 @@ function App() {
             </NavLink>
           </nav>
           <div className="ml-auto flex items-center gap-3">
+            <LanguageSwitcher />
             <button
               aria-label="Toggle theme"
               className="icon"
@@ -364,7 +366,7 @@ function App() {
                   {user.admin && <Link to="/admin">Administration</Link>}
                   <button
                     onClick={async () => {
-                      await api("/auth/logout", {});
+                      await sessionStorage.removeItem("billlens.prescription"), api("/auth/logout", {});
                       window.location.assign("/");
                     }}
                   >

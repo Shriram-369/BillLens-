@@ -65,6 +65,13 @@ async function processAudit(a) {
     const read = await Promise.all(
       documents.map(async (d) => {
         const warnings = [];
+        // README files are notes about an upload, not medical documents.
+        if (/(^|[\s_\-.\d])read[\s_-]?me([\s_\-.]|$)/i.test(d.filename)) {
+          d.type = "other";
+          d.pages = [];
+          await d.save();
+          return warnings;
+        }
         try {
           const pages = await reader.read(await reader.load(d));
           const content = pages.map((p) => p.text).join("\n");
@@ -78,9 +85,11 @@ async function processAudit(a) {
             );
           for (const p of pages) {
             if (!p.text.trim()) warnings.push(d.filename + " · unreadable page");
-            if (p.fallback) warnings.push("Used local table parsing for " + d.filename);
-            if (p.method !== "PDF")
-              warnings.push(d.filename + " · " + p.method + " · check uncertain text.");
+            if (p.fallback || p.method !== "PDF") {
+              console.log("[extraction]", { method: p.method, fallback: !!p.fallback });
+              const note = "Some pages were read from a photo or scan. Compare amounts with your original.";
+              if (p.method !== "PDF" && !warnings.includes(note)) warnings.push(note);
+            }
           }
           d.pages = pages;
           await d.save();
@@ -366,12 +375,32 @@ router.post("/:id/analyze", async ({ audit: a, body }, res) => {
   await a.save();
   res.json(a);
 });
+router.post("/translate", require("express-rate-limit").rateLimit({ windowMs: 3600000, limit: 120 }), async (req, res) => {
+  const { texts, lang } = req.body || {};
+  if (!["mr", "hi"].includes(lang) || !Array.isArray(texts) || !texts.length || texts.length > 20 || texts.some((t) => typeof t !== "string") || texts.join("").length > 8000)
+    return res.status(400).json({ error: "Nothing to translate." });
+  try {
+    res.json({ translations: await require("../services/gemini/translate")(texts, lang) });
+  } catch (e) {
+    console.error("[translate]", e.status || "", e.message);
+    res.status(503).json({ error: "Translation is unavailable." });
+  }
+});
 router.use("/:id", (req, res, next) => {
   if (req.audit.status !== "Completed") fail("Complete the audit first.", 409);
   next();
 });
 router.get("/:id/findings", ({ audit }, res) => res.json(audit.findings));
 router.get("/:id/items", ({ audit }, res) => res.json(audit.items));
+router.get("/:id/items/:item/page", async ({ audit: a, params }, res) => {
+  const item = a.items.find((x) => x.id === params.item);
+  const d = item?.document && (await Document.findOne({ _id: oid.parse(item.document), audit: a.id }));
+  if (!d || d.mime !== "application/pdf") fail("No PDF page for this item.", 404);
+  res.set("Cache-Control", "no-store");
+  res.json(await require("../services/extraction/highlight")(await reader.load(d), item.page, item, a.items
+    .slice(0, a.items.indexOf(item))
+    .filter((x) => x.document === item.document && x.page === item.page && x.source === item.source).length));
+});
 router.get("/:id/items/:item", ({ audit, params }, res) =>
   res.json(
     audit.items.find((i) => i.id === params.item) || fail("Missing item.", 404),
